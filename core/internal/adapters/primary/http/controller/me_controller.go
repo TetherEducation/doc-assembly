@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/TetherEducation/doc-assembly/core/internal/adapters/primary/http/dto"
 	"github.com/TetherEducation/doc-assembly/core/internal/adapters/primary/http/mapper"
@@ -23,6 +24,9 @@ type MeController struct {
 	workspaceMemberRepo port.WorkspaceMemberRepository
 	workspaceRepo       port.WorkspaceRepository
 	accessHistoryUC     accessuc.UserAccessHistoryUseCase
+
+	// workspaceUC is set by EnableWorkspaceMemberTenants; when nil, /me/workspaces is not registered.
+	workspaceUC organizationuc.WorkspaceUseCase
 }
 
 // NewMeController creates a new me controller.
@@ -42,6 +46,14 @@ func NewMeController(
 	}
 }
 
+// EnableWorkspaceMemberTenants registers GET /me/workspaces, which lets a person who
+// belongs only to a workspace (no organization-level role) list the workspaces they can
+// enter in an organization. Call before RegisterRoutes. Only wired when the
+// membership.workspace_member_tenants setting is on.
+func (c *MeController) EnableWorkspaceMemberTenants(workspaceUC organizationuc.WorkspaceUseCase) {
+	c.workspaceUC = workspaceUC
+}
+
 // RegisterRoutes registers all /me routes.
 // These routes only require authentication, no tenant or workspace context.
 func (c *MeController) RegisterRoutes(rg *gin.RouterGroup) {
@@ -50,7 +62,65 @@ func (c *MeController) RegisterRoutes(rg *gin.RouterGroup) {
 		me.GET("/tenants", c.ListMyTenants)
 		me.GET("/roles", c.GetMyRoles)
 		me.POST("/access", c.RecordAccess)
+		if c.workspaceUC != nil {
+			me.GET("/workspaces", c.ListMyWorkspaces)
+		}
 	}
+}
+
+// ListMyWorkspaces lists the workspaces the current user can enter in a tenant.
+// Registered only when membership.workspace_member_tenants is on. Unlike
+// GET /tenant/workspaces it needs no tenant role: results are always access-filtered
+// (the user's own active workspace memberships; every workspace for a SUPERADMIN or the
+// tenant OWNER), so a tenantId the user has no access to returns an empty list.
+// @Summary List my workspaces in a tenant
+// @Description Lists the workspaces the user can enter in the given tenant, with pagination and optional search.
+// @Description Only available when membership.workspace_member_tenants is enabled.
+// @Tags Me
+// @Accept json
+// @Produce json
+// @Param tenantId query string true "Tenant ID"
+// @Param page query int false "Page number" default(1)
+// @Param perPage query int false "Items per page" default(10)
+// @Param q query string false "Search query for workspace name"
+// @Param status query string false "Filter by status (ACTIVE, SUSPENDED, ARCHIVED)"
+// @Success 200 {object} dto.PaginatedWorkspacesResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 401 {object} dto.ErrorResponse
+// @Router /api/v1/me/workspaces [get]
+// @Security BearerAuth
+func (c *MeController) ListMyWorkspaces(ctx *gin.Context) {
+	userID, ok := middleware.GetInternalUserID(ctx)
+	if !ok {
+		HandleError(ctx, entity.ErrUnauthorized)
+		return
+	}
+
+	tenantID := ctx.Query("tenantId")
+	if tenantID == "" {
+		ctx.JSON(http.StatusBadRequest, dto.NewErrorResponse(entity.ErrMissingTenantID))
+		return
+	}
+	if _, err := uuid.Parse(tenantID); err != nil {
+		ctx.JSON(http.StatusBadRequest, dto.NewErrorResponse(entity.ErrInvalidTenantID))
+		return
+	}
+
+	var req dto.WorkspaceListRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, dto.NewErrorResponse(err))
+		return
+	}
+
+	filters := mapper.WorkspaceListRequestToFilters(req)
+	filters.AccessibleOnly = true // never list workspaces the user cannot enter
+	workspaces, total, err := c.workspaceUC.ListWorkspacesPaginated(ctx.Request.Context(), tenantID, userID, filters)
+	if err != nil {
+		HandleError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, mapper.WorkspacesToPaginatedResponse(workspaces, total, req.Page, req.PerPage))
 }
 
 // ListMyTenants lists tenants the current user is a member of with pagination and optional search.

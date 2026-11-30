@@ -181,7 +181,10 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 		systemRoleRepo,
 		userAccessHistoryRepo,
 	)
-	tenantSvc := organizationsvc.NewTenantService(tenantRepo, workspaceRepo, tenantMemberRepo, systemRoleRepo, userAccessHistoryRepo)
+	tenantSvc := organizationsvc.NewTenantService(
+		tenantRepo, workspaceRepo, tenantMemberRepo, systemRoleRepo, userAccessHistoryRepo,
+		organizationsvc.WithWorkspaceMemberTenants(cfg.Membership.WorkspaceMemberTenants),
+	)
 	workspaceMemberSvc := organizationsvc.NewWorkspaceMemberService(
 		workspaceMemberRepo,
 		userRepo,
@@ -364,6 +367,9 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 	templateCtrl := controller.NewContentTemplateController(templateSvc, templateMapper, templateVersionCtrl)
 	adminCtrl := controller.NewAdminController(tenantSvc, systemRoleSvc, systemInjectableSvc)
 	meCtrl := controller.NewMeController(tenantSvc, tenantMemberRepo, workspaceMemberRepo, workspaceRepo, userAccessHistorySvc)
+	if cfg.Membership.WorkspaceMemberTenants {
+		meCtrl.EnableWorkspaceMemberTenants(workspaceSvc)
+	}
 	tenantCtrl := controller.NewTenantController(tenantSvc, workspaceSvc, tenantMemberSvc)
 	documentTypeCtrl := controller.NewDocumentTypeController(documentTypeSvc, templateSvc, templateMapper)
 	processCtrl := controller.NewProcessController(processSvc, processMapper)
