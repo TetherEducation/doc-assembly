@@ -74,7 +74,7 @@ func (c *MeController) RegisterRoutes(rg *gin.RouterGroup) {
 // (the user's own active workspace memberships; every workspace for a SUPERADMIN or the
 // tenant OWNER), so a tenantId the user has no access to returns an empty list.
 // @Summary List my workspaces in a tenant
-// @Description Lists the workspaces the user can enter in the given tenant, with pagination and optional search.
+// @Description Lists the ACTIVE workspaces the user can enter in the given ACTIVE tenant, with pagination and optional search (perPage 1-100).
 // @Description Only available when membership.workspace_member_tenants is enabled.
 // @Tags Me
 // @Accept json
@@ -83,7 +83,6 @@ func (c *MeController) RegisterRoutes(rg *gin.RouterGroup) {
 // @Param page query int false "Page number" default(1)
 // @Param perPage query int false "Items per page" default(10)
 // @Param q query string false "Search query for workspace name"
-// @Param status query string false "Filter by status (ACTIVE, SUSPENDED, ARCHIVED)"
 // @Success 200 {object} dto.PaginatedWorkspacesResponse
 // @Failure 400 {object} dto.ErrorResponse
 // @Failure 401 {object} dto.ErrorResponse
@@ -111,9 +110,26 @@ func (c *MeController) ListMyWorkspaces(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, dto.NewErrorResponse(err))
 		return
 	}
+	if req.Page < 1 || req.PerPage < 1 || req.PerPage > maxMyWorkspacesPerPage {
+		ctx.JSON(http.StatusBadRequest, dto.NewErrorResponse(errInvalidMyWorkspacesPage))
+		return
+	}
+
+	// Same rule as /me/tenants: an organization that is not ACTIVE lists nothing.
+	// Answer with an empty page rather than 404 so tenant ids cannot be probed.
+	tenant, err := c.tenantUC.GetTenant(ctx.Request.Context(), tenantID)
+	if err != nil && !errors.Is(err, entity.ErrTenantNotFound) {
+		HandleError(ctx, err)
+		return
+	}
+	if tenant == nil || tenant.Status != entity.TenantStatusActive {
+		ctx.JSON(http.StatusOK, mapper.WorkspacesToPaginatedResponse(nil, 0, req.Page, req.PerPage))
+		return
+	}
 
 	filters := mapper.WorkspaceListRequestToFilters(req)
-	filters.AccessibleOnly = true // never list workspaces the user cannot enter
+	filters.AccessibleOnly = true                         // never list workspaces the user cannot enter
+	filters.Status = string(entity.WorkspaceStatusActive) // only workspaces the user can open today
 	workspaces, total, err := c.workspaceUC.ListWorkspacesPaginated(ctx.Request.Context(), tenantID, userID, filters)
 	if err != nil {
 		HandleError(ctx, err)
@@ -296,3 +312,8 @@ func (c *MeController) RecordAccess(ctx *gin.Context) {
 
 	ctx.Status(http.StatusNoContent)
 }
+
+// maxMyWorkspacesPerPage caps GET /me/workspaces page size.
+const maxMyWorkspacesPerPage = 100
+
+var errInvalidMyWorkspacesPage = errors.New("page must be >= 1 and perPage between 1 and 100")

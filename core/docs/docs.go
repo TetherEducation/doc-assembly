@@ -5653,7 +5653,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the workspaces the user can enter in the given tenant, with pagination and optional search.\nOnly available when membership.workspace_member_tenants is enabled.",
+                "description": "Lists the ACTIVE workspaces the user can enter in the given ACTIVE tenant, with pagination and optional search (perPage 1-100).\nOnly available when membership.workspace_member_tenants is enabled.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5690,12 +5690,6 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Search query for workspace name",
                         "name": "q",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Filter by status (ACTIVE, SUSPENDED, ARCHIVED)",
-                        "name": "status",
                         "in": "query"
                     }
                 ],
