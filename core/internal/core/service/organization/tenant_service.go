@@ -20,13 +20,30 @@ func NewTenantService(
 	tenantMemberRepo port.TenantMemberRepository,
 	systemRoleRepo port.SystemRoleRepository,
 	accessHistoryRepo port.UserAccessHistoryRepository,
+	opts ...TenantServiceOption,
 ) organizationuc.TenantUseCase {
-	return &TenantService{
+	s := &TenantService{
 		tenantRepo:        tenantRepo,
 		workspaceRepo:     workspaceRepo,
 		tenantMemberRepo:  tenantMemberRepo,
 		systemRoleRepo:    systemRoleRepo,
 		accessHistoryRepo: accessHistoryRepo,
+	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// TenantServiceOption configures optional TenantService behaviour.
+type TenantServiceOption func(*TenantService)
+
+// WithWorkspaceMemberTenants makes ListUserTenantsPaginated also return, for regular users,
+// the tenants where they belong only to a workspace (no active tenant membership); those
+// tenants carry an empty role. Off by default (config membership.workspace_member_tenants).
+func WithWorkspaceMemberTenants(enabled bool) TenantServiceOption {
+	return func(s *TenantService) {
+		s.workspaceMemberTenants = enabled
 	}
 }
 
@@ -37,6 +54,9 @@ type TenantService struct {
 	tenantMemberRepo  port.TenantMemberRepository
 	systemRoleRepo    port.SystemRoleRepository
 	accessHistoryRepo port.UserAccessHistoryRepository
+
+	// workspaceMemberTenants: see WithWorkspaceMemberTenants.
+	workspaceMemberTenants bool
 }
 
 // CreateTenant creates a new tenant. System workspace is auto-created via DB trigger.
@@ -163,7 +183,11 @@ func (s *TenantService) ListUserTenantsPaginated(ctx context.Context, userID str
 	// Regular users: list only their tenants
 	if tenants == nil {
 		var err error
-		tenants, total, err = s.tenantMemberRepo.FindTenantsWithRoleByUserPaginated(ctx, userID, filters)
+		if s.workspaceMemberTenants {
+			tenants, total, err = s.tenantMemberRepo.FindTenantsIncludingWorkspaceMembersPaginated(ctx, userID, filters)
+		} else {
+			tenants, total, err = s.tenantMemberRepo.FindTenantsWithRoleByUserPaginated(ctx, userID, filters)
+		}
 		if err != nil {
 			return nil, 0, fmt.Errorf("listing user tenants paginated: %w", err)
 		}
