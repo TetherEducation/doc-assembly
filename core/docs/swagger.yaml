@@ -6487,6 +6487,57 @@ paths:
       summary: List my tenants with pagination and optional search
       tags:
       - Me
+  /api/v1/me/workspaces:
+    get:
+      consumes:
+      - application/json
+      description: |-
+        Lists the workspaces the user can enter in the given tenant, with pagination and optional search.
+        Only available when membership.workspace_member_tenants is enabled.
+      parameters:
+      - description: Tenant ID
+        in: query
+        name: tenantId
+        required: true
+        type: string
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Items per page
+        in: query
+        name: perPage
+        type: integer
+      - description: Search query for workspace name
+        in: query
+        name: q
+        type: string
+      - description: Filter by status (ACTIVE, SUSPENDED, ARCHIVED)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TetherEducation_doc-assembly_core_internal_adapters_primary_http_dto.PaginatedWorkspacesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_TetherEducation_doc-assembly_core_internal_adapters_primary_http_dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_TetherEducation_doc-assembly_core_internal_adapters_primary_http_dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List my workspaces in a tenant
+      tags:
+      - Me
   /api/v1/signing-sessions/{documentId}:
     post:
       description: Returns a reusable /public/sign/{token} URL and signing page state

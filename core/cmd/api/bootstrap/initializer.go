@@ -65,6 +65,7 @@ import (
 	"github.com/TetherEducation/doc-assembly/core/internal/core/service/template/contentvalidator"
 	automationuc "github.com/TetherEducation/doc-assembly/core/internal/core/usecase/automation"
 	documentuc "github.com/TetherEducation/doc-assembly/core/internal/core/usecase/document"
+	organizationuc "github.com/TetherEducation/doc-assembly/core/internal/core/usecase/organization"
 	"github.com/TetherEducation/doc-assembly/core/internal/extensions/injectors/datetime"
 	"github.com/TetherEducation/doc-assembly/core/internal/frontend"
 	"github.com/TetherEducation/doc-assembly/core/internal/infra/config"
@@ -367,9 +368,7 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 	templateCtrl := controller.NewContentTemplateController(templateSvc, templateMapper, templateVersionCtrl)
 	adminCtrl := controller.NewAdminController(tenantSvc, systemRoleSvc, systemInjectableSvc)
 	meCtrl := controller.NewMeController(tenantSvc, tenantMemberRepo, workspaceMemberRepo, workspaceRepo, userAccessHistorySvc)
-	if cfg.Membership.WorkspaceMemberTenants {
-		meCtrl.EnableWorkspaceMemberTenants(workspaceSvc)
-	}
+	enableWorkspaceMemberTenants(cfg, meCtrl, workspaceSvc)
 	tenantCtrl := controller.NewTenantController(tenantSvc, workspaceSvc, tenantMemberSvc)
 	documentTypeCtrl := controller.NewDocumentTypeController(documentTypeSvc, templateSvc, templateMapper)
 	processCtrl := controller.NewProcessController(processSvc, processMapper)
@@ -792,4 +791,13 @@ func seedDummyUser(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 	}
 
 	return userID, nil
+}
+
+// enableWorkspaceMemberTenants turns on GET /me/workspaces when
+// membership.workspace_member_tenants is set. Kept out of initialize so the
+// composition root stays linear.
+func enableWorkspaceMemberTenants(cfg *config.Config, meCtrl *controller.MeController, workspaceUC organizationuc.WorkspaceUseCase) {
+	if cfg.Membership.WorkspaceMemberTenants {
+		meCtrl.EnableWorkspaceMemberTenants(workspaceUC)
+	}
 }

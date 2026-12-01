@@ -35,7 +35,9 @@ func (noSystemRoleRepo) FindByUserID(context.Context, string) (*entity.SystemRol
 	return nil, entity.ErrSystemRoleNotFound
 }
 
-type emptyAccessHistoryRepo struct{ port.UserAccessHistoryRepository }
+type emptyAccessHistoryRepo struct {
+	port.UserAccessHistoryRepository
+}
 
 func (emptyAccessHistoryRepo) GetAccessTimesForEntities(context.Context, string, entity.AccessEntityType, []string) (map[string]time.Time, error) {
 	return map[string]time.Time{}, nil
