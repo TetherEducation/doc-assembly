@@ -200,15 +200,17 @@ func extractSignerRoles(versionID string, doc *portabledoc.Document) []*entity.T
 func extractInjectables(vctx *validationContext) []*entity.TemplateVersionInjectable {
 	roleRefs := collectInjectableRefsFromSignerRoles(vctx.doc.SignerRoles)
 	imageRefs := collectInjectableRefsFromImages(vctx.doc)
-	if len(vctx.doc.VariableIDs) == 0 && len(roleRefs) == 0 && len(imageRefs) == 0 {
+	tableRefs := collectInjectableRefsFromTables(vctx.doc)
+	if len(vctx.doc.VariableIDs) == 0 && len(roleRefs) == 0 && len(imageRefs) == 0 && len(tableRefs) == 0 {
 		return nil
 	}
 
 	injectableMap := buildInjectableMap(vctx.accessibleInjectableList)
-	allRefs := make([]string, 0, len(vctx.doc.VariableIDs)+len(roleRefs)+len(imageRefs))
+	allRefs := make([]string, 0, len(vctx.doc.VariableIDs)+len(roleRefs)+len(imageRefs)+len(tableRefs))
 	allRefs = append(allRefs, vctx.doc.VariableIDs...)
 	allRefs = append(allRefs, roleRefs...)
 	allRefs = append(allRefs, imageRefs...)
+	allRefs = append(allRefs, tableRefs...)
 	injectables := make([]*entity.TemplateVersionInjectable, 0, len(allRefs))
 	seen := make(map[string]struct{}, len(allRefs))
 
@@ -270,6 +272,25 @@ func collectInjectableRefsFromImages(doc *portabledoc.Document) []string {
 		refs = append(refs, *doc.Header.ImageInjectableID)
 	}
 
+	return refs
+}
+
+// collectInjectableRefsFromTables returns the variableId of every tableInjector
+// node. Editors before this change left these out of variableIds, and the
+// generator resolves only the version's injectables, so a table missing here
+// renders as a placeholder instead of its rows.
+func collectInjectableRefsFromTables(doc *portabledoc.Document) []string {
+	if doc == nil {
+		return nil
+	}
+
+	refs := make([]string, 0)
+	for _, node := range doc.NodesOfType(portabledoc.NodeTypeTableInjector) {
+		variableID, _ := node.Attrs["variableId"].(string)
+		if variableID != "" {
+			refs = append(refs, variableID)
+		}
+	}
 	return refs
 }
 
