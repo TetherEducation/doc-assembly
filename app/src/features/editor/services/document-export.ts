@@ -60,7 +60,9 @@ function findInjectorNodes(content: ProseMirrorNode[]): Set<string> {
 
   function traverse(nodes: ProseMirrorNode[]) {
     for (const node of nodes) {
-      if (node.type === 'injector' && node.attrs?.variableId) {
+      // A tableInjector is bound through variableId too. Without it here, the
+      // backend never resolves the table and the PDF prints a placeholder.
+      if ((node.type === 'injector' || node.type === 'tableInjector') && node.attrs?.variableId) {
         variableIds.add(node.attrs.variableId as string)
       }
 

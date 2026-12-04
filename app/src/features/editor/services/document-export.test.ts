@@ -214,4 +214,69 @@ describe('exportDocument', () => {
       imageInjectableLabel: 'Logo Header',
     })
   })
+
+  it('tracks table injectables, including one nested in a conditional', () => {
+    const editor = {
+      getJSON: () => ({
+        type: 'doc',
+        content: [
+          {
+            type: 'tableInjector',
+            attrs: { variableId: 'top_table', label: 'Top table', lang: 'es' },
+          },
+          {
+            type: 'conditional',
+            attrs: {
+              conditions: {
+                id: 'group-1',
+                type: 'group',
+                logic: 'AND',
+                children: [
+                  {
+                    id: 'rule-1',
+                    type: 'rule',
+                    variableId: 'has_rows',
+                    operator: 'is_true',
+                    value: { mode: 'text', value: '' },
+                  },
+                ],
+              },
+              expression: 'has_rows = ✓',
+            },
+            content: [
+              {
+                type: 'tableInjector',
+                attrs: { variableId: 'nested_table', label: 'Nested table', lang: 'es' },
+              },
+            ],
+          },
+        ],
+      }),
+    } as unknown as Editor
+
+    const exported = exportDocument(
+      editor,
+      {
+        pagination: {
+          pageSize: { width: 794, height: 1123, label: 'A4' },
+          margins: { top: 72, right: 72, bottom: 72, left: 72 },
+        },
+        signerRoles: [],
+        workflowConfig: {
+          orderMode: 'parallel',
+          notifications: {
+            scope: 'global',
+            globalTriggers: {},
+            roleConfigs: [],
+          },
+        },
+      },
+      {
+        title: 'Table injectables',
+        language: 'es',
+      }
+    )
+
+    expect(exported.variableIds).toEqual(['has_rows', 'nested_table', 'top_table'])
+  })
 })
