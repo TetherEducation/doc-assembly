@@ -23,6 +23,7 @@ import { useCreateAssignment, useExcludeAssignment } from '../hooks/useSystemInj
 import { useInfiniteTenants, type TenantItem } from '../hooks/useInfiniteTenants'
 import { useInfiniteWorkspaces, type WorkspaceItem } from '../hooks/useInfiniteWorkspaces'
 import type { ApiScopeType, AssignmentMode, SelectedScope } from '../types'
+import { buildCreateAssignmentRequest } from '../utils/assignment-request'
 
 interface CreateAssignmentDialogProps {
   injectableKey: string
@@ -286,11 +287,8 @@ export function CreateAssignmentDialog({
     e.preventDefault()
     if (!isValid) return
 
-    const data = {
-      scopeType,
-      ...(scopeType !== 'PUBLIC' && selectedTenant && { tenantId: selectedTenant.id }),
-      ...(scopeType === 'WORKSPACE' && selectedWorkspace && { workspaceId: selectedWorkspace.id }),
-    }
+    const data = buildCreateAssignmentRequest(scopeType, selectedTenant, selectedWorkspace)
+    if (!data) return
 
     try {
       const assignment = await createMutation.mutateAsync(data)
