@@ -138,6 +138,13 @@ var (
 	ErrInvalidScopeType         = errors.New("invalid scope type")
 	ErrTenantIDRequired         = errors.New("tenant ID is required for TENANT scope")
 	ErrAssignmentNotFound       = errors.New("system injectable assignment not found")
+
+	// The scope/target errors mirror the chk_scope_target_consistency constraint on
+	// content.system_injectable_assignments: each scope carries exactly its own target.
+	ErrTenantIDNotAllowedForWorkspaceScope = errors.New(
+		"tenant ID must not be sent for WORKSPACE scope: the workspace already determines its tenant")
+	ErrWorkspaceIDNotAllowedForTenantScope = errors.New("workspace ID must not be sent for TENANT scope")
+	ErrTargetNotAllowedForPublicScope      = errors.New("tenant ID and workspace ID must not be sent for PUBLIC scope")
 )
 
 // Document Generation errors.
