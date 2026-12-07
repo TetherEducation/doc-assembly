@@ -38,6 +38,23 @@ export interface PreSigningFormData {
   content: Record<string, unknown>
   /** Interactive field definitions that belong to THIS signer */
   fields: InteractiveFieldDefinition[]
+  /** Template letterhead; present only when the template enables it */
+  header?: PreSigningHeader
+}
+
+export type PreSigningHeaderLayout = 'image-left' | 'image-right' | 'image-center'
+
+/** Document letterhead resolved by the backend for the pre-signing step. */
+export interface PreSigningHeader {
+  layout: PreSigningHeaderLayout
+  /** Browser-usable image src (http(s) or data: URL); absent when there is no image */
+  imageUrl?: string
+  imageAlt?: string
+  /** Image size in px as configured in the template */
+  imageWidth?: number
+  imageHeight?: number
+  /** ProseMirror JSON header text with injectors already resolved */
+  content?: Record<string, unknown>
 }
 
 /**
