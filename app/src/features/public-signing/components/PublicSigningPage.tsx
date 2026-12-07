@@ -46,6 +46,7 @@ import { createPublicInteractiveFieldComponent } from './PublicInteractiveField'
 import { PublicSignatureBlock } from './PublicSignatureBlock'
 import { EmbeddedSigningFrame } from './EmbeddedSigningFrame'
 import { PDFPreview } from './PDFPreview'
+import { PublicDocumentHeader } from './PublicDocumentHeader'
 import { PublicDocumentAccessPage } from './PublicDocumentAccessPage'
 import { FloatingSigningProgress, type SigningProgressTask } from './FloatingSigningProgress'
 import type {
@@ -516,6 +517,9 @@ function PublicSigningPageContent({ token, language, embedded }: PublicSigningPa
           {/* Document content (TipTap read-only editor) */}
           <div className="mb-8 rounded-lg border border-border bg-card shadow-sm">
             <div className="p-8">
+              {data.form.header && (
+                <PublicDocumentHeader header={data.form.header} />
+              )}
               <DocumentViewer
                 content={data.form.content}
                 signerRoleId={data.form.roleId}
