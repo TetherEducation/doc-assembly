@@ -673,10 +673,12 @@ func (s *PreSigningService) buildPreviewFormResponse(
 	portableDoc *portabledoc.Document,
 	portableRoleID string,
 ) (*documentuc.PublicSigningResponse, error) {
-	content, err := s.resolveContent(ctx, portableDoc, doc)
+	injectables, signerRoleValues := s.loadPreviewValues(ctx, doc, portableDoc)
+	content, err := resolveContent(portableDoc, injectables, signerRoleValues)
 	if err != nil {
 		return nil, fmt.Errorf("resolving content: %w", err)
 	}
+	header := s.resolvePreviewHeader(ctx, portableDoc.Header, injectables, signerRoleValues)
 	fields := extractInteractiveFieldsForRole(portableDoc, portableRoleID)
 
 	resp := &documentuc.PublicSigningResponse{
@@ -691,6 +693,7 @@ func (s *PreSigningService) buildPreviewFormResponse(
 			RoleID:         portableRoleID,
 			Content:        content,
 			Fields:         fields,
+			Header:         header,
 		},
 	}
 	s.applyAccessFlags(resp, doc, recipient, token)
@@ -1038,16 +1041,13 @@ func (s *PreSigningService) validateTokenAllowUsed(ctx context.Context, token st
 	return accessToken, wasUsed, nil
 }
 
-// resolveContent serializes the portable doc content with injected values applied.
-func (s *PreSigningService) resolveContent(
+// loadPreviewValues returns the document's injected-values snapshot and the
+// signer role values used to resolve injectors for the HTML preview.
+func (s *PreSigningService) loadPreviewValues(
 	ctx context.Context,
-	portableDoc *portabledoc.Document,
 	doc *entity.Document,
-) (json.RawMessage, error) {
-	if portableDoc.Content == nil {
-		return nil, fmt.Errorf("document has no ProseMirror content")
-	}
-
+	portableDoc *portabledoc.Document,
+) (map[string]any, map[string]port.SignerRoleValue) {
 	signerRoleValues, err := s.loadSignerRoleValues(ctx, doc, portableDoc)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to load signer role values for preview content",
@@ -1060,6 +1060,19 @@ func (s *PreSigningService) resolveContent(
 	var injectables map[string]any
 	if doc.InjectedValuesSnapshot != nil {
 		_ = json.Unmarshal(doc.InjectedValuesSnapshot, &injectables)
+	}
+
+	return injectables, signerRoleValues
+}
+
+// resolveContent serializes the portable doc content with injected values applied.
+func resolveContent(
+	portableDoc *portabledoc.Document,
+	injectables map[string]any,
+	signerRoleValues map[string]port.SignerRoleValue,
+) (json.RawMessage, error) {
+	if portableDoc.Content == nil {
+		return nil, fmt.Errorf("document has no ProseMirror content")
 	}
 
 	resolvedContent := &portabledoc.ProseMirrorDoc{

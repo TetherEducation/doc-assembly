@@ -133,6 +133,23 @@ type PreSigningFormDTO struct {
 	RoleID         string                `json:"roleId"`
 	Content        json.RawMessage       `json:"content"` // full portabledoc ProseMirror content
 	Fields         []InteractiveFieldDTO `json:"fields"`  // fields for this role
+	// Header is the template letterhead, present only when the template enables it.
+	Header *PreSigningHeaderDTO `json:"header,omitempty"`
+}
+
+// PreSigningHeaderDTO is the document letterhead shown above the pre-signing
+// content, resolved the same way the PDF renderer resolves it.
+type PreSigningHeaderDTO struct {
+	// Layout is "image-left", "image-right" or "image-center".
+	Layout string `json:"layout"`
+	// ImageURL is a browser-usable src (http(s) or data: URL). Empty when the
+	// header has no image or it could not be resolved.
+	ImageURL    string `json:"imageUrl,omitempty"`
+	ImageAlt    string `json:"imageAlt,omitempty"`
+	ImageWidth  *int   `json:"imageWidth,omitempty"`
+	ImageHeight *int   `json:"imageHeight,omitempty"`
+	// Content is the header text as a ProseMirror doc with injectors resolved.
+	Content json.RawMessage `json:"content,omitempty"`
 }
 
 // InteractiveFieldDTO describes a single interactive field for the pre-signing form.
