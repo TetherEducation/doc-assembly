@@ -434,6 +434,7 @@ Genera un documento de contrato estructurado (PortableDocument JSON) analizando 
 | GET | `/me/tenants?page=1&perPage=10&q={query}` | Lista tenants del usuario con paginación y búsqueda opcional | ✅ |
 | GET | `/me/roles` | Obtiene los roles del usuario actual (ver detalles abajo) | ✅ |
 | POST | `/me/access` | Registra acceso a un tenant o workspace para historial rápido | ✅ |
+| GET | `/me/workspaces?tenantId={id}&page=1&perPage=10&q={query}&status={status}` | Lista los workspaces del tenant a los que el usuario puede entrar (siempre filtrado por acceso). **Solo existe con `membership.workspace_member_tenants` activado** | ✅ |
 
 ### Endpoint `/me/tenants` - Detalle
 
@@ -448,6 +449,7 @@ Lista tenants donde el usuario es miembro activo con paginación y búsqueda opc
 
 **Comportamiento:**
 - Solo retorna tenants donde el usuario tiene membresía ACTIVE
+- Con `membership.workspace_member_tenants` activado (env `DOC_ENGINE_MEMBERSHIP_WORKSPACE_MEMBER_TENANTS`, apagado por defecto): también retorna, con `role` vacío, los tenants donde el usuario no tiene membresía de tenant ACTIVE pero sí una membresía ACTIVE en un workspace ACTIVE no sandbox. El selector usa entonces `/me/workspaces` para listar sus workspaces.
 - **Sin parámetro `q`**: Ordenados por historial de acceso (más recientes), luego por nombre
 - **Con parámetro `q`**: Ordenados por similitud (pg_trgm), búsqueda fuzzy por nombre y código
 - Incluye metadata de paginación

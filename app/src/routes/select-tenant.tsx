@@ -5,7 +5,7 @@ import { ThemeToggle } from '@/components/common/ThemeToggle'
 import { Paginator } from '@/components/ui/paginator'
 import { recordAccess } from '@/features/auth'
 import { useMyTenants } from '@/features/tenants'
-import { useWorkspaces } from '@/features/workspaces'
+import { useSelectableWorkspaces } from '@/features/workspaces'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useAppContextStore, type TenantWithRole, type WorkspaceWithRole } from '@/stores/app-context-store'
@@ -109,13 +109,13 @@ function SelectTenantPage() {
   const { data: tenantsData, isLoading: isLoadingTenants } = useMyTenants(tenantPage, ITEMS_PER_PAGE, effectiveQuery)
 
   // Fetch workspaces for selected tenant (only when a tenant is selected) with optional search
-  const { data: workspacesData, isLoading: isLoadingWorkspaces } = useWorkspaces(
-    selectedTenant?.id ?? null,
+  // (workspace-only members, listed with an empty tenant role, go through /me/workspaces)
+  const { data: workspacesData, isLoading: isLoadingWorkspaces } = useSelectableWorkspaces(
+    selectedTenant,
     workspacePage,
     ITEMS_PER_PAGE,
     selectedTenant ? effectiveQuery : undefined,
-    'ACTIVE',
-    true
+    'ACTIVE'
   )
 
   // Pagination metadata

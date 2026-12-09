@@ -87,6 +87,7 @@ func Load() (*Config, error) {
 	applyInternalAPIEnvOverrides(&cfg.InternalAPI)
 	applyBootstrapEnvOverrides(&cfg.Bootstrap)
 	applyWorkerEnvOverrides(&cfg.Worker)
+	applyMembershipEnvOverrides(&cfg.Membership)
 
 	// Run OIDC discovery to populate issuer/jwks_url from discovery endpoints.
 	// Non-fatal: dev mode (no OIDC) and manual config still work.
@@ -201,6 +202,15 @@ func applyDatabaseEnvOverrides(cfg *DatabaseConfig) {
 	}
 	if v := strings.TrimSpace(os.Getenv("DOC_ENGINE_DATABASE_SSL_MODE")); v != "" {
 		cfg.SSLMode = v
+	}
+}
+
+// applyMembershipEnvOverrides reads DOC_ENGINE_MEMBERSHIP_* env vars into MembershipConfig.
+func applyMembershipEnvOverrides(cfg *MembershipConfig) {
+	if v := os.Getenv("DOC_ENGINE_MEMBERSHIP_WORKSPACE_MEMBER_TENANTS"); v != "" {
+		if parsed, err := strconv.ParseBool(v); err == nil {
+			cfg.WorkspaceMemberTenants = parsed
+		}
 	}
 }
 

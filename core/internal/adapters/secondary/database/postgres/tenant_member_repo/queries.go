@@ -88,4 +88,53 @@ const (
 		INNER JOIN tenancy.tenants t ON m.tenant_id = t.id
 		WHERE m.user_id = $1 AND m.membership_status = 'ACTIVE' AND t.status = 'ACTIVE'
 		  AND ($2 = '' OR t.name ILIKE '%' || $2 || '%' OR t.code ILIKE '%' || $2 || '%')`
+
+	// cteUserTenantsIncludingWorkspaceMembers lists the tenants a user can reach:
+	// those with an ACTIVE tenant membership (with its role), plus those where the
+	// user has no ACTIVE tenant membership but an ACTIVE membership in an ACTIVE,
+	// non-sandbox workspace (with an empty role). Used only when the
+	// membership.workspace_member_tenants setting is on.
+	cteUserTenantsIncludingWorkspaceMembers = `
+		WITH user_tenants AS (
+			SELECT m.tenant_id, m.role::text AS role
+			FROM identity.tenant_members m
+			WHERE m.user_id = $1 AND m.membership_status = 'ACTIVE'
+			UNION
+			SELECT w.tenant_id, '' AS role
+			FROM identity.workspace_members wm
+			INNER JOIN tenancy.workspaces w ON w.id = wm.workspace_id
+			WHERE wm.user_id = $1 AND wm.membership_status = 'ACTIVE'
+			  AND w.status = 'ACTIVE' AND w.is_sandbox = FALSE
+			  AND NOT EXISTS (
+				SELECT 1 FROM identity.tenant_members tm
+				WHERE tm.tenant_id = w.tenant_id AND tm.user_id = $1 AND tm.membership_status = 'ACTIVE'
+			  )
+		)`
+
+	// queryFindTenantsIncludingWorkspaceMembersPaginated is queryFindTenantsWithRoleByUserPaginated
+	// over cteUserTenantsIncludingWorkspaceMembers (same search, ordering and paging).
+	queryFindTenantsIncludingWorkspaceMembersPaginated = cteUserTenantsIncludingWorkspaceMembers + `
+		SELECT t.id, t.name, t.code, COALESCE(t.settings, '{}'), t.created_at, t.updated_at, ut.role
+		FROM user_tenants ut
+		INNER JOIN tenancy.tenants t ON ut.tenant_id = t.id
+		LEFT JOIN identity.user_access_history h
+			ON t.id = h.entity_id
+			AND h.entity_type = 'TENANT'
+			AND h.user_id = $1
+		WHERE t.status = 'ACTIVE'
+		  AND ($2 = '' OR t.name ILIKE '%' || $2 || '%' OR t.code ILIKE '%' || $2 || '%')
+		ORDER BY
+			CASE WHEN $2 != '' THEN GREATEST(similarity(t.name, $2), similarity(t.code, $2)) ELSE 0 END DESC,
+			CASE WHEN $2 = '' THEN h.accessed_at END DESC NULLS LAST,
+			t.name ASC
+		LIMIT $3 OFFSET $4`
+
+	// queryCountTenantsIncludingWorkspaceMembers counts the rows of
+	// queryFindTenantsIncludingWorkspaceMembersPaginated.
+	queryCountTenantsIncludingWorkspaceMembers = cteUserTenantsIncludingWorkspaceMembers + `
+		SELECT COUNT(*)
+		FROM user_tenants ut
+		INNER JOIN tenancy.tenants t ON ut.tenant_id = t.id
+		WHERE t.status = 'ACTIVE'
+		  AND ($2 = '' OR t.name ILIKE '%' || $2 || '%' OR t.code ILIKE '%' || $2 || '%')`
 )
