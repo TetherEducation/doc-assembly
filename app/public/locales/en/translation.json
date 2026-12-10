@@ -1940,6 +1940,7 @@
     "loading": "Loading contract",
     "unavailableTitle": "Contract unavailable",
     "unavailableDescription": "This read-only link is unavailable or has expired.",
+    "download": "Download",
     "pdf": {
       "title": "Read-only PDF",
       "loading": "Loading PDF",

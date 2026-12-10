@@ -9918,13 +9918,18 @@ paths:
   /public/view/{token}/pdf:
     get:
       description: Returns the document PDF for a VIEW_ONLY token when the document
-        is in PDF mode.
+        is in PDF mode. With download=1 (or true) the response is sent as an attachment
+        so the browser saves it instead of displaying it.
       parameters:
       - description: Read-only view token
         in: path
         name: token
         required: true
         type: string
+      - description: Send the PDF as an attachment (download) instead of inline
+        in: query
+        name: download
+        type: boolean
       produces:
       - application/pdf
       responses:

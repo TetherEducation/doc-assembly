@@ -21,3 +21,7 @@ export async function getReadOnlyView(
 export function getReadOnlyViewPdfUrl(token: string): string {
   return `${BASE_PATH}/public/view/${token}/pdf`
 }
+
+export function getReadOnlyViewPdfDownloadUrl(token: string): string {
+  return `${BASE_PATH}/public/view/${token}/pdf?download=1`
+}

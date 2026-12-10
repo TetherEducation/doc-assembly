@@ -1940,6 +1940,7 @@
     "loading": "Cargando contrato",
     "unavailableTitle": "Contrato no disponible",
     "unavailableDescription": "Este enlace de solo lectura no está disponible o expiró.",
+    "download": "Descargar",
     "pdf": {
       "title": "PDF de solo lectura",
       "loading": "Cargando PDF",

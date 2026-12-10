@@ -50,6 +50,9 @@ vi.mock('./ReadonlyPdfViewer', () => ({
 vi.mock('../api/readonly-view-api', () => ({
   getReadOnlyView: vi.fn(),
   getReadOnlyViewPdfUrl: vi.fn((token: string) => `/public/view/${token}/pdf`),
+  getReadOnlyViewPdfDownloadUrl: vi.fn(
+    (token: string) => `/public/view/${token}/pdf?download=1`,
+  ),
 }))
 
 describe('ReadonlyContractViewPage', () => {
@@ -141,5 +144,40 @@ describe('ReadonlyContractViewPage', () => {
       expect(readonlyApi.getReadOnlyView).toHaveBeenCalledWith('view-token')
     })
     expect(screen.queryByText(/sign/i)).not.toBeTruthy()
+  })
+
+  it('shows a download link for the signed PDF in pdf mode', async () => {
+    vi.mocked(readonlyApi.getReadOnlyView).mockResolvedValue({
+      mode: 'pdf',
+      documentId: 'doc-1',
+      documentTitle: 'Signed Agreement',
+      documentStatus: 'COMPLETED',
+      expiresAt: '2026-05-08T00:00:00Z',
+      pdfUrl: 'https://storage.example.com/signed.pdf',
+    })
+
+    render(<ReadonlyContractViewPage token="view-token" />)
+
+    const link = await screen.findByRole('link', { name: 'Download' })
+    expect(link.getAttribute('href')).toMatch(
+      /\/public\/view\/view-token\/pdf\?download=1$/,
+    )
+    expect(link.hasAttribute('download')).toBe(true)
+  })
+
+  it('shows no download link in content mode', async () => {
+    vi.mocked(readonlyApi.getReadOnlyView).mockResolvedValue({
+      mode: 'content',
+      documentId: 'doc-1',
+      documentTitle: 'Consulting Agreement',
+      documentStatus: 'DRAFT',
+      expiresAt: '2026-05-08T00:00:00Z',
+      content: { type: 'doc', content: [] },
+    })
+
+    render(<ReadonlyContractViewPage token="view-token" />)
+
+    expect(await screen.findByTestId('document-editor')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Download' })).toBeNull()
   })
 })
