@@ -10919,7 +10919,7 @@ const docTemplate = `{
         },
         "/public/view/{token}/pdf": {
             "get": {
-                "description": "Returns the document PDF for a VIEW_ONLY token when the document is in PDF mode.",
+                "description": "Returns the document PDF for a VIEW_ONLY token when the document is in PDF mode. With download=1 (or true) the response is sent as an attachment so the browser saves it instead of displaying it.",
                 "produces": [
                     "application/pdf"
                 ],
@@ -10934,6 +10934,12 @@ const docTemplate = `{
                         "name": "token",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Send the PDF as an attachment (download) instead of inline",
+                        "name": "download",
+                        "in": "query"
                     }
                 ],
                 "responses": {

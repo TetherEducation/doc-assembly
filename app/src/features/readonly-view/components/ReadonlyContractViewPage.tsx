@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Eye, Loader2 } from 'lucide-react'
+import { AlertCircle, Download, Eye, Loader2 } from 'lucide-react'
 import { LanguageSelector } from '@/components/common/LanguageSelector'
 import { ThemeToggle } from '@/components/common/ThemeToggle'
+import { Button } from '@/components/ui/button'
 import { DocumentEditor } from '@/features/editor/components/DocumentEditor'
 import {
   useDocumentHeaderStore,
@@ -13,6 +14,7 @@ import { changeLanguage } from '@/lib/i18n'
 import type { PublicSigningLanguage } from '@/features/public-signing/public-signing-language'
 import {
   getReadOnlyView,
+  getReadOnlyViewPdfDownloadUrl,
   getReadOnlyViewPdfUrl,
 } from '../api/readonly-view-api'
 import { ReadonlyPdfViewer } from './ReadonlyPdfViewer'
@@ -102,7 +104,10 @@ function LoadedState({ token, data }: { token: string; data: ReadOnlyViewRespons
 
   if (data.mode === 'pdf') {
     return (
-      <ReadonlyShell data={data}>
+      <ReadonlyShell
+        data={data}
+        downloadUrl={getReadOnlyViewPdfDownloadUrl(token)}
+      >
         <ReadonlyPdfViewer
           pdfUrl={data.pdfUrl || getReadOnlyViewPdfUrl(token)}
           documentTitle={data.documentTitle}
@@ -126,9 +131,11 @@ function LoadedState({ token, data }: { token: string; data: ReadOnlyViewRespons
 
 function ReadonlyShell({
   data,
+  downloadUrl,
   children,
 }: {
   data: ReadOnlyViewResponse
+  downloadUrl?: string
   children: React.ReactNode
 }) {
   const { t } = useTranslation()
@@ -148,9 +155,19 @@ function ReadonlyShell({
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Eye size={16} />
-          <span>{t('readonlyView.viewOnly', 'View only')}</span>
+        <div className="flex shrink-0 items-center gap-4">
+          {downloadUrl && (
+            <Button asChild variant="outline" size="sm">
+              <a href={downloadUrl} download>
+                <Download />
+                {t('readonlyView.download', 'Download')}
+              </a>
+            </Button>
+          )}
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Eye size={16} />
+            <span>{t('readonlyView.viewOnly', 'View only')}</span>
+          </div>
         </div>
       </div>
       {children}
