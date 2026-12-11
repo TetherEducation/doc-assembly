@@ -201,16 +201,19 @@ func extractInjectables(vctx *validationContext) []*entity.TemplateVersionInject
 	roleRefs := collectInjectableRefsFromSignerRoles(vctx.doc.SignerRoles)
 	imageRefs := collectInjectableRefsFromImages(vctx.doc)
 	tableRefs := collectInjectableRefsFromTables(vctx.doc)
-	if len(vctx.doc.VariableIDs) == 0 && len(roleRefs) == 0 && len(imageRefs) == 0 && len(tableRefs) == 0 {
+	linkRefs := collectInjectableRefsFromLinks(vctx.doc)
+	if len(vctx.doc.VariableIDs) == 0 && len(roleRefs) == 0 && len(imageRefs) == 0 && len(tableRefs) == 0 &&
+		len(linkRefs) == 0 {
 		return nil
 	}
 
 	injectableMap := buildInjectableMap(vctx.accessibleInjectableList)
-	allRefs := make([]string, 0, len(vctx.doc.VariableIDs)+len(roleRefs)+len(imageRefs)+len(tableRefs))
+	allRefs := make([]string, 0, len(vctx.doc.VariableIDs)+len(roleRefs)+len(imageRefs)+len(tableRefs)+len(linkRefs))
 	allRefs = append(allRefs, vctx.doc.VariableIDs...)
 	allRefs = append(allRefs, roleRefs...)
 	allRefs = append(allRefs, imageRefs...)
 	allRefs = append(allRefs, tableRefs...)
+	allRefs = append(allRefs, linkRefs...)
 	injectables := make([]*entity.TemplateVersionInjectable, 0, len(allRefs))
 	seen := make(map[string]struct{}, len(allRefs))
 
@@ -289,6 +292,33 @@ func collectInjectableRefsFromTables(doc *portabledoc.Document) []string {
 		variableID, _ := node.Attrs["variableId"].(string)
 		if variableID != "" {
 			refs = append(refs, variableID)
+		}
+	}
+	return refs
+}
+
+// collectInjectableRefsFromLinks returns the variable ids referenced by {{variableId}}
+// tokens in link mark hrefs, in the body and in the header text. A variable used only
+// in a link address has no chip, so it may be missing from variableIds; without it here
+// the generator would not resolve it and the link would lose its value.
+func collectInjectableRefsFromLinks(doc *portabledoc.Document) []string {
+	if doc == nil {
+		return nil
+	}
+
+	var refs []string
+	collect := func(node portabledoc.Node) {
+		for _, mark := range node.Marks {
+			refs = append(refs, portabledoc.HrefVariableIDs(portabledoc.LinkHref(mark))...)
+		}
+	}
+	for node := range doc.AllNodes() {
+		collect(node)
+	}
+	if doc.Header != nil {
+		header := &portabledoc.Document{Content: doc.Header.Content}
+		for node := range header.AllNodes() {
+			collect(node)
 		}
 	}
 	return refs

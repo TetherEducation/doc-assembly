@@ -19,6 +19,8 @@ engine.SetDesignTokens(tokens)
 
 If you do not call `SetDesignTokens`, the lib uses `sdk.DefaultDesignTokens()`. To inspect every available field, read [core/internal/core/service/rendering/pdfrenderer/](../../../core/internal/core/service/rendering/pdfrenderer/) — the `TypstDesignTokens` struct lives there and is re-exported via [core/sdk/design.go](../../../core/sdk/design.go).
 
+Every hyperlink in a rendered PDF is underlined and drawn in `LinkColor` (default `#0563C1`). This includes bare URLs in text, which Typst makes clickable on its own. A host that builds its own tokens without `LinkColor` still gets the default. A link's address may contain `{{variableId}}` tokens that are filled from the document's injected values at render time. A link that does not resolve to an http(s), mailto or tel URL is rendered as plain text.
+
 For custom fonts: install them in the host or container, then point `typst.font_dirs` (in YAML) at the directory. Tokens reference fonts by name, not by file path.
 
 ## Frontend FS — replace or disable the embedded SPA

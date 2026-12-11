@@ -20,6 +20,28 @@ func (s *Service) validateVariables(vctx *validationContext) {
 
 	// Validate table injector bindings in content
 	validateTableBindings(vctx)
+
+	// Validate variables referenced in link addresses
+	validateLinkBindings(vctx)
+}
+
+// validateLinkBindings checks that every {{variableId}} token in a link href names a
+// variable the workspace can access. Like tables it does not require the variable in
+// variableIds: extractInjectables collects href references from the content itself.
+// Role variables are skipped, as they are for declared variables.
+func validateLinkBindings(vctx *validationContext) {
+	if vctx.accessibleInjectables.Len() == 0 {
+		return
+	}
+	for i, variableID := range collectInjectableRefsFromLinks(vctx.doc) {
+		if strings.HasPrefix(variableID, portabledoc.RoleVariablePrefix) {
+			continue
+		}
+		if !vctx.accessibleInjectables.Contains(variableID) {
+			vctx.addErrorf(ErrCodeInaccessibleVariable, fmt.Sprintf("content.link[%d].attrs.href", i),
+				"Variable '%s' is not accessible to this workspace", variableID)
+		}
+	}
 }
 
 // validateTableBindings checks that every tableInjector is bound to a variable

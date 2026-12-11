@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -1117,7 +1118,7 @@ func resolvePreviewNodes(
 				resolvedText := text
 				out = append(out, portabledoc.Node{
 					Type:  portabledoc.NodeTypeText,
-					Marks: node.Marks,
+					Marks: resolvePreviewLinkMarks(node.Marks, injectables),
 					Text:  &resolvedText,
 				})
 			}
@@ -1125,12 +1126,54 @@ func resolvePreviewNodes(
 		}
 
 		clone := node
+		clone.Marks = resolvePreviewLinkMarks(node.Marks, injectables)
 		if len(node.Content) > 0 {
 			clone.Content = resolvePreviewNodes(node.Content, injectables, signerRoleValues)
 		}
 		out = append(out, clone)
 	}
 
+	return out
+}
+
+// resolvePreviewLinkMarks substitutes {{variableId}} tokens in link hrefs with the
+// document's injected values, the same way the PDF renderer does, so the page never
+// receives a raw token. A link whose address does not resolve to a safe URL is dropped
+// and its text is shown without one. Other marks are returned as they are.
+func resolvePreviewLinkMarks(marks []portabledoc.Mark, injectables map[string]any) []portabledoc.Mark {
+	needsResolution := false
+	for _, mark := range marks {
+		if len(portabledoc.HrefVariableIDs(portabledoc.LinkHref(mark))) > 0 {
+			needsResolution = true
+			break
+		}
+	}
+	if !needsResolution {
+		return marks
+	}
+
+	valueOf := func(variableID string) string {
+		if raw, ok := injectables[variableID]; ok {
+			return formatPreviewInjectableValue(raw, "", "")
+		}
+		return ""
+	}
+
+	out := make([]portabledoc.Mark, 0, len(marks))
+	for _, mark := range marks {
+		if mark.Type != portabledoc.MarkTypeLink {
+			out = append(out, mark)
+			continue
+		}
+		href, ok := portabledoc.ResolveHref(portabledoc.LinkHref(mark), valueOf)
+		if !ok {
+			continue
+		}
+		attrs := make(map[string]any, len(mark.Attrs))
+		maps.Copy(attrs, mark.Attrs)
+		attrs["href"] = href
+		out = append(out, portabledoc.Mark{Type: mark.Type, Attrs: attrs})
+	}
 	return out
 }
 
