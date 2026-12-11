@@ -27,6 +27,7 @@ import { SignatureExtension } from '@/features/editor/extensions/Signature'
 import { ConditionalExtension } from '@/features/editor/extensions/Conditional'
 import { ImageExtension } from '@/features/editor/extensions/Image'
 import { PageBreakHR } from '@/features/editor/extensions/PageBreak'
+import { DocumentLinkExtension } from '@/features/editor/extensions/Link'
 import {
   TableExtension,
   TableRowExtension,
@@ -1027,7 +1028,9 @@ function DocumentViewer({
       extensions: [
         StarterKit.configure({
           heading: { levels: [1, 2, 3] },
+          link: false,
         }),
+        DocumentLinkExtension.configure({ mode: 'view' }),
         TextStyle,
         Color,
         FontFamily.configure({ types: ['textStyle'] }),

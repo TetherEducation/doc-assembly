@@ -123,6 +123,7 @@ function LoadedState({ token, data }: { token: string; data: ReadOnlyViewRespons
           initialContent={data.content ?? { type: 'doc', content: [] }}
           editable={false}
           showSignerRolesPanel={false}
+          linkMode="view"
         />
       </div>
     </ReadonlyShell>

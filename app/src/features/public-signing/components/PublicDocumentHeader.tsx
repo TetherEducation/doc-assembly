@@ -6,6 +6,7 @@ import { Color } from '@tiptap/extension-color'
 import TextAlign from '@tiptap/extension-text-align'
 import { cn } from '@/lib/utils'
 import { hasMeaningfulHeaderContent } from '@/features/editor/utils/document-header'
+import { DocumentLinkExtension } from '@/features/editor/extensions/Link'
 import type { PreSigningHeader } from '../types'
 
 /** Height of the PDF header image slot (px); larger images are scaled down to fit. */
@@ -121,7 +122,8 @@ function HeaderText({ content }: { content: JSONContent }) {
     editable: false,
     content,
     extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+      StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false }),
+      DocumentLinkExtension.configure({ mode: 'view' }),
       TextStyle,
       Color,
       FontFamily.configure({ types: ['textStyle'] }),

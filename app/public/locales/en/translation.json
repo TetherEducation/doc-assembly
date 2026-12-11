@@ -473,6 +473,7 @@
       "fontFamily": "Font",
       "fontSize": "Size",
       "textColor": "Text Color",
+      "link": "Link",
       "heading1": "Heading 1",
       "heading2": "Heading 2",
       "heading3": "Heading 3",
@@ -509,6 +510,18 @@
       "lineSpacingNormal": "Normal",
       "lineSpacingRelaxed": "Relaxed",
       "lineSpacingLoose": "Very relaxed"
+    },
+    "link": {
+      "url": "Address",
+      "urlPlaceholder": "https://example.com/…",
+      "text": "Text",
+      "textPlaceholder": "Text to show",
+      "insertVariable": "Variable",
+      "variablesHint": "Variables in the address are replaced with each document's value.",
+      "invalid": "The address must start with https://, http://, mailto: or tel:.",
+      "apply": "Apply",
+      "remove": "Remove link",
+      "back": "Back"
     },
     "preparation": {
       "title": "Preparing document"
