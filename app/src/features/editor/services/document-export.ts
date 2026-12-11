@@ -25,6 +25,7 @@ import { useDocumentHeaderStore } from '../stores/document-header-store'
 import { DOCUMENT_FORMAT_VERSION } from '../types/document-format'
 import { PAGE_SIZES } from '../types'
 import { deriveHeaderEnabled } from '../utils/document-header'
+import { extractHrefVariableIds } from '../utils/link-href'
 
 // =============================================================================
 // Helper Types
@@ -70,6 +71,8 @@ function findInjectorNodes(content: ProseMirrorNode[]): Set<string> {
         variableIds.add(node.attrs.injectableId as string)
       }
 
+      addLinkHrefVariableIds(node, variableIds)
+
       // Also check conditional nodes for variable references in conditions
       if (node.type === 'conditional' && node.attrs?.conditions) {
         extractVariablesFromConditions(node.attrs.conditions, variableIds)
@@ -85,10 +88,29 @@ function findInjectorNodes(content: ProseMirrorNode[]): Set<string> {
   return variableIds
 }
 
+/**
+ * A link address may reference variables as `{{variableId}}` tokens; they must
+ * be declared like chips so the backend resolves them.
+ */
+function addLinkHrefVariableIds(node: ProseMirrorNode, variableIds: Set<string>) {
+  for (const mark of node.marks ?? []) {
+    if (mark.type !== 'link') continue
+    for (const id of extractHrefVariableIds(mark.attrs?.href as string | undefined)) {
+      variableIds.add(id)
+    }
+  }
+}
+
 function addHeaderVariableIds(variableIds: Set<string>) {
   const headerState = useDocumentHeaderStore.getState()
   if (headerState.imageInjectableId) {
     variableIds.add(headerState.imageInjectableId)
+  }
+  const headerContent = headerState.content?.content
+  if (Array.isArray(headerContent)) {
+    for (const id of findInjectorNodes(headerContent as ProseMirrorNode[])) {
+      variableIds.add(id)
+    }
   }
 }
 

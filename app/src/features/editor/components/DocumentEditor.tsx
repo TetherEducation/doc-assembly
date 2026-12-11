@@ -24,6 +24,7 @@ import { ConditionalExtension } from '../extensions/Conditional'
 import { MentionExtension } from '../extensions/Mentions'
 import { ImageExtension, type ImageShape } from '../extensions/Image'
 import { PageBreakHR } from '../extensions/PageBreak'
+import { DocumentLinkExtension, type DocumentLinkOptions } from '../extensions/Link'
 import { SlashCommandsExtension, slashCommandsSuggestion } from '../extensions/SlashCommands'
 import { LineSpacingExtension } from '../extensions/LineSpacing'
 import {
@@ -78,6 +79,12 @@ interface DocumentEditorProps {
   onBeforePreview?: () => Promise<void>
   /** Whether to render the signer roles side panel */
   showSignerRolesPanel?: boolean
+  /**
+   * How links render. `edit` (template content, default): addresses may hold
+   * `{{variable}}` tokens and only plain addresses are followable. `view`
+   * (resolved document content): non-followable links render as plain text.
+   */
+  linkMode?: DocumentLinkOptions['mode']
 }
 
 export function DocumentEditor({
@@ -94,6 +101,7 @@ export function DocumentEditor({
   versionId,
   onBeforePreview,
   showSignerRolesPanel = true,
+  linkMode = 'edit',
 }: DocumentEditorProps) {
   // Get page config from store (for visual width and margins)
   const { pageSize, margins } = usePaginationStore()
@@ -186,7 +194,9 @@ export function DocumentEditor({
         heading: {
           levels: [1, 2, 3],
         },
+        link: false,
       }),
+      DocumentLinkExtension.configure({ mode: linkMode }),
       TextStyle,
       Color,
       FontFamily.configure({ types: ['textStyle'] }),
@@ -734,6 +744,7 @@ export function DocumentEditor({
                 {showHeaderSurface && (
                   <DocumentPageHeader
                     editable={editable}
+                    linkMode={linkMode}
                     active={activeSurface === 'header'}
                     onActivate={handleActivateHeader}
                     onTextEditorFocus={handleHeaderEditorFocus}

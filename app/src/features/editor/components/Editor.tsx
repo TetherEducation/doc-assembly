@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PAGE_SIZES, DEFAULT_MARGINS, type PageSize, type PageMargins } from '../types'
 import { ImageExtension, type ImageShape } from '../extensions/Image'
 import { LineSpacingExtension } from '../extensions/LineSpacing'
+import { DocumentLinkExtension } from '../extensions/Link'
 import { ImageInsertModal, type ImageInsertResult } from './ImageInsertModal'
 
 interface EditorProps {
@@ -33,7 +34,9 @@ export function Editor({
         heading: {
           levels: [1, 2, 3],
         },
+        link: false,
       }),
+      DocumentLinkExtension.configure(),
       LineSpacingExtension,
       ImageExtension,
     ],

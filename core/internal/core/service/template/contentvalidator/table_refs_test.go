@@ -138,3 +138,70 @@ func TestValidateVariables_TableRefNeedsAccessNotVariableIDs(t *testing.T) {
 		})
 	}
 }
+
+// linkHrefDoc has a link whose href references a variable that has no chip and is
+// missing from variableIds, once in the body and once in the header text.
+func linkHrefDoc() *portabledoc.Document {
+	link := func(href string) []portabledoc.Mark {
+		return []portabledoc.Mark{{Type: portabledoc.MarkTypeLink, Attrs: map[string]any{"href": href}}}
+	}
+	text := "ficha"
+	return &portabledoc.Document{
+		VariableIDs: []string{"student_name"},
+		Content: &portabledoc.ProseMirrorDoc{
+			Type: "doc",
+			Content: []portabledoc.Node{{
+				Type: portabledoc.NodeTypeParagraph,
+				Content: []portabledoc.Node{{
+					Type: portabledoc.NodeTypeText, Text: &text,
+					Marks: link("https://admision.mineduc.cl/vitrina-vue/establecimiento/{{rbd}}"),
+				}},
+			}},
+		},
+		Header: &portabledoc.DocumentHeader{
+			Enabled: true,
+			Content: &portabledoc.ProseMirrorDoc{
+				Type: "doc",
+				Content: []portabledoc.Node{{
+					Type:    portabledoc.NodeTypeParagraph,
+					Content: []portabledoc.Node{{Type: portabledoc.NodeTypeText, Text: &text, Marks: link("{{school_site}}")}},
+				}},
+			},
+		},
+	}
+}
+
+func TestExtractInjectables_IncludesLinkHrefRefs(t *testing.T) {
+	vctx := &validationContext{
+		versionID: "version-1",
+		doc:       linkHrefDoc(),
+		accessibleInjectableList: []*entity.InjectableDefinition{
+			{ID: "student_name", Key: "student_name", SourceType: entity.InjectableSourceTypeExternal},
+			{ID: "rbd", Key: "rbd", SourceType: entity.InjectableSourceTypeExternal},
+			{ID: "school_site", Key: "school_site", SourceType: entity.InjectableSourceTypeExternal},
+		},
+	}
+
+	keys := map[string]bool{}
+	for _, injectable := range extractInjectables(vctx) {
+		keys[injectable.GetKey()] = true
+	}
+	if len(keys) != 3 || !keys["rbd"] || !keys["school_site"] || !keys["student_name"] {
+		t.Fatalf("expected student_name, rbd and school_site, got %v", keys)
+	}
+}
+
+func TestValidateVariables_RejectsInaccessibleLinkHrefVariable(t *testing.T) {
+	vctx := &validationContext{
+		doc:                   linkHrefDoc(),
+		variableSet:           portabledoc.NewSet([]string{"student_name"}),
+		accessibleInjectables: portabledoc.NewSet([]string{"student_name", "rbd"}),
+		result:                port.NewValidationResult(),
+	}
+
+	(&Service{}).validateVariables(vctx)
+
+	if vctx.result.ErrorCount() != 1 {
+		t.Fatalf("expected one error for school_site, got %+v", vctx.result)
+	}
+}

@@ -47,6 +47,7 @@ import {
 } from '@/components/ui/tooltip'
 import { PreviewButton } from './preview'
 import { TextColorPicker } from './TextColorPicker'
+import { LinkPopover } from './LinkPopover'
 import { FontFamilyPicker } from './FontFamilyPicker'
 import { FontSizePicker } from './FontSizePicker'
 import { LineSpacingPicker } from './LineSpacingPicker'
@@ -253,6 +254,7 @@ export function EditorToolbar({
           </ToolbarButton>
 
           <TextColorPicker editor={editor} />
+          <LinkPopover editor={editor} />
 
           <Separator orientation="vertical" className="h-6 mx-1" />
 

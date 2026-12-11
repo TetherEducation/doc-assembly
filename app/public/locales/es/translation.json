@@ -473,6 +473,7 @@
       "fontFamily": "Fuente",
       "fontSize": "Tamaño",
       "textColor": "Color de texto",
+      "link": "Enlace",
       "heading1": "Encabezado 1",
       "heading2": "Encabezado 2",
       "heading3": "Encabezado 3",
@@ -509,6 +510,18 @@
       "lineSpacingNormal": "Normal",
       "lineSpacingRelaxed": "Amplio",
       "lineSpacingLoose": "Muy amplio"
+    },
+    "link": {
+      "url": "Dirección",
+      "urlPlaceholder": "https://ejemplo.cl/…",
+      "text": "Texto",
+      "textPlaceholder": "Texto a mostrar",
+      "insertVariable": "Variable",
+      "variablesHint": "Las variables de la dirección se reemplazan por el valor de cada documento.",
+      "invalid": "La dirección debe empezar con https://, http://, mailto: o tel:.",
+      "apply": "Aplicar",
+      "remove": "Quitar enlace",
+      "back": "Volver"
     },
     "preparation": {
       "title": "Preparando documento"
