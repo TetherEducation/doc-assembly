@@ -96,6 +96,9 @@
   --info-muted: 199 95% 93%;
   --info-border: 199 85% 55%;
 
+  /* Document hyperlinks (#0563C1, same blue as the PDF renderer) */
+  --document-link: 210 95% 39%;
+
   /* Success (verde) */
   --success: 142 50% 38%;
   --success-foreground: 143 55% 18%;
@@ -195,6 +198,9 @@
   --info-foreground: 199 95% 90%;
   --info-muted: 199 30% 18%;
   --info-border: 199 70% 40%;
+
+  /* Document hyperlinks, lightened for dark backgrounds */
+  --document-link: 210 90% 68%;
 
   /* Success (verde) */
   --success: 142 70% 50%;
@@ -607,6 +613,9 @@ body {
   --color-info-muted: hsl(var(--info-muted));
   --color-info-border: hsl(var(--info-border));
 
+  /* Document hyperlinks */
+  --color-document-link: hsl(var(--document-link));
+
   /* Success colors */
   --color-success: hsl(var(--success));
   --color-success-foreground: hsl(var(--success-foreground));
@@ -694,6 +703,19 @@ body {
 
 .ProseMirror [data-line-spacing='loose'] {
   line-height: 2.5 !important;
+}
+
+/* Document hyperlinks: standard link look in the editor and every content view */
+.ProseMirror .doc-link {
+  color: hsl(var(--document-link));
+  font-weight: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Editor links whose address holds variables are not followable */
+.ProseMirror a.doc-link:not([href]) {
+  cursor: text;
 }
 
 /* Dark mode: make ProseMirror transparent to inherit container background */

@@ -214,4 +214,154 @@ describe('exportDocument', () => {
       imageInjectableLabel: 'Logo Header',
     })
   })
+
+  it('tracks table injectables, including one nested in a conditional', () => {
+    const editor = {
+      getJSON: () => ({
+        type: 'doc',
+        content: [
+          {
+            type: 'tableInjector',
+            attrs: { variableId: 'top_table', label: 'Top table', lang: 'es' },
+          },
+          {
+            type: 'conditional',
+            attrs: {
+              conditions: {
+                id: 'group-1',
+                type: 'group',
+                logic: 'AND',
+                children: [
+                  {
+                    id: 'rule-1',
+                    type: 'rule',
+                    variableId: 'has_rows',
+                    operator: 'is_true',
+                    value: { mode: 'text', value: '' },
+                  },
+                ],
+              },
+              expression: 'has_rows = ✓',
+            },
+            content: [
+              {
+                type: 'tableInjector',
+                attrs: { variableId: 'nested_table', label: 'Nested table', lang: 'es' },
+              },
+            ],
+          },
+        ],
+      }),
+    } as unknown as Editor
+
+    const exported = exportDocument(
+      editor,
+      {
+        pagination: {
+          pageSize: { width: 794, height: 1123, label: 'A4' },
+          margins: { top: 72, right: 72, bottom: 72, left: 72 },
+        },
+        signerRoles: [],
+        workflowConfig: {
+          orderMode: 'parallel',
+          notifications: {
+            scope: 'global',
+            globalTriggers: {},
+            roleConfigs: [],
+          },
+        },
+      },
+      {
+        title: 'Table injectables',
+        language: 'es',
+      }
+    )
+
+    expect(exported.variableIds).toEqual(['has_rows', 'nested_table', 'top_table'])
+  })
+
+  it('tracks variables referenced only in link addresses, in body and header', () => {
+    useDocumentHeaderStore.getState().configure({
+      enabled: true,
+      layout: 'image-left',
+      imageUrl: null,
+      imageAlt: '',
+      imageWidth: null,
+      imageHeight: null,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'Portal',
+                marks: [{ type: 'link', attrs: { href: '{{portal_url}}' } }],
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    const editor = {
+      getJSON: () => ({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'Ficha del establecimiento ',
+                marks: [
+                  { type: 'bold' },
+                  {
+                    type: 'link',
+                    attrs: {
+                      href: 'https://admision.mineduc.cl/vitrina-vue/establecimiento/{{rbd}}?d={{ dependency:code }}',
+                    },
+                  },
+                ],
+              },
+              {
+                type: 'injector',
+                attrs: { variableId: 'school_name' },
+                marks: [{ type: 'link', attrs: { href: 'https://example.com/{{rbd}}' } }],
+              },
+            ],
+          },
+        ],
+      }),
+    } as unknown as Editor
+
+    const exported = exportDocument(
+      editor,
+      {
+        pagination: {
+          pageSize: { width: 794, height: 1123, label: 'A4' },
+          margins: { top: 72, right: 72, bottom: 72, left: 72 },
+        },
+        signerRoles: [],
+        workflowConfig: {
+          orderMode: 'parallel',
+          notifications: {
+            scope: 'global',
+            globalTriggers: {},
+            roleConfigs: [],
+          },
+        },
+      },
+      {
+        title: 'Link variables',
+        language: 'es',
+      }
+    )
+
+    expect(exported.variableIds).toEqual(['dependency:code', 'portal_url', 'rbd', 'school_name'])
+    expect(exported.content.content[0]?.content?.[0]?.marks?.[1]?.attrs?.href).toBe(
+      'https://admision.mineduc.cl/vitrina-vue/establecimiento/{{rbd}}?d={{ dependency:code }}'
+    )
+  })
 })

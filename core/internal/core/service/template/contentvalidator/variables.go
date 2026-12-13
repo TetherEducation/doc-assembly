@@ -17,6 +17,50 @@ func (s *Service) validateVariables(vctx *validationContext) {
 
 	// Validate image injector bindings in content and header
 	validateImageBindings(vctx)
+
+	// Validate table injector bindings in content
+	validateTableBindings(vctx)
+
+	// Validate variables referenced in link addresses
+	validateLinkBindings(vctx)
+}
+
+// validateLinkBindings checks that every {{variableId}} token in a link href names a
+// variable the workspace can access. Like tables it does not require the variable in
+// variableIds: extractInjectables collects href references from the content itself.
+// Role variables are skipped, as they are for declared variables.
+func validateLinkBindings(vctx *validationContext) {
+	if vctx.accessibleInjectables.Len() == 0 {
+		return
+	}
+	for i, variableID := range collectInjectableRefsFromLinks(vctx.doc) {
+		if strings.HasPrefix(variableID, portabledoc.RoleVariablePrefix) {
+			continue
+		}
+		if !vctx.accessibleInjectables.Contains(variableID) {
+			vctx.addErrorf(ErrCodeInaccessibleVariable, fmt.Sprintf("content.link[%d].attrs.href", i),
+				"Variable '%s' is not accessible to this workspace", variableID)
+		}
+	}
+}
+
+// validateTableBindings checks that every tableInjector is bound to a variable
+// the workspace can access. Unlike images it does not require the variable in
+// variableIds: older editors omitted it, and extractInjectables collects table
+// bindings from the content itself.
+func validateTableBindings(vctx *validationContext) {
+	for i, node := range vctx.doc.NodesOfType(portabledoc.NodeTypeTableInjector) {
+		path := fmt.Sprintf("content.tableInjector[%d].attrs.variableId", i)
+		variableID, _ := node.Attrs["variableId"].(string)
+		if variableID == "" {
+			vctx.addError(ErrCodeUnknownVariable, path, "Table injector variableId is required")
+			continue
+		}
+		if vctx.accessibleInjectables.Len() > 0 && !vctx.accessibleInjectables.Contains(variableID) {
+			vctx.addErrorf(ErrCodeInaccessibleVariable, path,
+				"Variable '%s' is not accessible to this workspace", variableID)
+		}
+	}
 }
 
 // validateDeclaredVariables validates that all declared variableIds are accessible.

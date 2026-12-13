@@ -434,6 +434,68 @@ func TestPublicReadOnlyViewController(t *testing.T) {
 		assert.Equal(t, "8", recorder.Header().Get("Content-Length"))
 		assert.Empty(t, recorder.Body.String())
 	})
+
+	t.Run("serves PDF as attachment when download is requested", func(t *testing.T) {
+		for _, query := range []string{"download=1", "download=true"} {
+			uc := &readOnlyViewUCStub{pdfBytes: []byte("%PDF-1.7"), pdfFilename: "contract.pdf"}
+			router := gin.New()
+			controller.NewPublicReadOnlyViewController(uc).RegisterRoutes(router)
+
+			recorder := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/public/view/view-token/pdf?"+query, nil)
+			router.ServeHTTP(recorder, req)
+
+			require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+			assert.Equal(t, "view-token", uc.pdfCalledWith)
+			assert.Equal(t, "application/pdf", recorder.Header().Get("Content-Type"))
+			assert.Equal(t, `attachment; filename="contract.pdf"`, recorder.Header().Get("Content-Disposition"), query)
+			assert.True(t, strings.HasPrefix(recorder.Body.String(), "%PDF"))
+		}
+	})
+
+	t.Run("keeps PDF inline for a falsy download value", func(t *testing.T) {
+		uc := &readOnlyViewUCStub{pdfBytes: []byte("%PDF-1.7"), pdfFilename: "contract.pdf"}
+		router := gin.New()
+		controller.NewPublicReadOnlyViewController(uc).RegisterRoutes(router)
+
+		recorder := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/public/view/view-token/pdf?download=0", nil)
+		router.ServeHTTP(recorder, req)
+
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		assert.Equal(t, `inline; filename="contract.pdf"`, recorder.Header().Get("Content-Disposition"))
+	})
+
+	t.Run("serves attachment headers for HEAD requests with download", func(t *testing.T) {
+		uc := &readOnlyViewUCStub{pdfBytes: []byte("%PDF-1.7"), pdfFilename: "contract.pdf"}
+		router := gin.New()
+		controller.NewPublicReadOnlyViewController(uc).RegisterRoutes(router)
+
+		recorder := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodHead, "/public/view/view-token/pdf?download=1", nil)
+		router.ServeHTTP(recorder, req)
+
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		assert.Equal(t, `attachment; filename="contract.pdf"`, recorder.Header().Get("Content-Disposition"))
+		assert.Equal(t, "8", recorder.Header().Get("Content-Length"))
+		assert.Empty(t, recorder.Body.String())
+	})
+
+	t.Run("sanitizes the filename and adds an RFC 5987 filename for non-ASCII titles", func(t *testing.T) {
+		uc := &readOnlyViewUCStub{pdfBytes: []byte("%PDF-1.7"), pdfFilename: "Contrato \"Año\"\r\n2027.pdf"}
+		router := gin.New()
+		controller.NewPublicReadOnlyViewController(uc).RegisterRoutes(router)
+
+		recorder := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/public/view/view-token/pdf?download=1", nil)
+		router.ServeHTTP(recorder, req)
+
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		assert.Equal(t,
+			`attachment; filename="Contrato _A_o___2027.pdf"; filename*=UTF-8''Contrato%20%22A%C3%B1o%22%0D%0A2027.pdf`,
+			recorder.Header().Get("Content-Disposition"),
+		)
+	})
 }
 
 func TestDocumentController_GetDocumentsSigningStateByWorkspaceCode(t *testing.T) {

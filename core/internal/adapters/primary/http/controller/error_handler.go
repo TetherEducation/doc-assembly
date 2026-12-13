@@ -37,6 +37,8 @@ var notFoundErrors = []error{
 	entity.ErrProcessNotFound,
 	entity.ErrAPIKeyNotFound,
 	entity.ErrInternalTemplateResolutionNotFound,
+	entity.ErrSystemInjectableNotFound,
+	entity.ErrAssignmentNotFound,
 }
 
 var conflictErrors = []error{
@@ -92,7 +94,6 @@ var badRequestErrors = []error{
 	entity.ErrTagInUse,
 	entity.ErrCircularReference,
 	entity.ErrCannotArchiveSystem,
-	entity.ErrInvalidParentFolder,
 	entity.ErrCannotRemoveOwner,
 	entity.ErrCannotRemoveLastSystemMember,
 	entity.ErrInvalidRole,
@@ -119,6 +120,11 @@ var badRequestErrors = []error{
 	entity.ErrDocumentNotTerminal,
 	entity.ErrRelatedDocumentRequired,
 	entity.ErrRelatedDocumentNotAllowed,
+	entity.ErrInvalidScopeType,
+	entity.ErrTenantIDRequired,
+	entity.ErrTenantIDNotAllowedForWorkspaceScope,
+	entity.ErrWorkspaceIDNotAllowedForTenantScope,
+	entity.ErrTargetNotAllowedForPublicScope,
 }
 
 var forbiddenErrors = []error{

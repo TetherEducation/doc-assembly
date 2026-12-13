@@ -242,6 +242,8 @@ Lista workspaces del tenant actual con paginación y búsqueda opcional.
 
 **Archivo fuente**: `internal/adapters/primary/http/controller/workspace_controller.go`
 
+**Alcance de workspace:** `{memberId}`, `{folderId}` y `{tagId}` deben pertenecer al workspace efectivo del request (`memberInWorkspace`, `folderInWorkspace`, `tagInWorkspace`, después del chequeo de rol). Un ID de otro workspace responde **404**, igual que uno inexistente. Las carpetas son propias de cada workspace, también del sandbox (`X-Sandbox-Mode: true`); los miembros y las etiquetas son siempre los del workspace de `X-Workspace-ID`. La misma regla vale para los IDs que viajan en el body: `parentId` y `newParentId` de carpetas, `folderId` y `targetFolderId` de templates (crear, actualizar, clonar, promover) y `tagIds` al etiquetar un template. Un template del sandbox usa las etiquetas del workspace al que pertenece el sandbox. Los injectables del workspace se seleccionan por ID y workspace.
+
 ### Endpoints de Documentos (`/api/v1/documents`)
 
 Gestión de documentos dentro del workspace actual.
@@ -562,6 +564,17 @@ Este endpoint retorna los roles del usuario autenticado de forma condicional:
 | POST | `/internal/documents/{documentId}/deprecate` | Depreca un contrato firmado/completado en doc-assembly y ejecuta cleanup best-effort en el proveedor de firma | ✅ |
 
 **Archivo fuente**: `internal/adapters/primary/http/controller/internal_document_controller.go`
+
+### Endpoints de Comentarios de Plantilla (solo CRM)
+
+Comentarios append-only sobre una plantilla (ADR 0005 de crm-front). Requieren solo `X-API-Key` y `X-Workspace-Code`; el workspace debe ser el de la plantilla (`403 WORKSPACE_SCOPE` si no coincide o falta el claim).
+
+| Método | Endpoint | Descripción | Requiere API Key |
+|--------|----------|-------------|:----------------:|
+| POST | `/internal/template-versions/{versionId}/comments` | Agrega un comentario a la plantilla de la versión (el `templateId` se deriva de la versión) | ✅ |
+| GET | `/internal/templates/{templateId}/comments?audience=<code>` | Lista los comentarios de una audiencia, del más antiguo al más nuevo | ✅ |
+
+**Archivo fuente**: `internal/adapters/primary/http/controller/internal_comment_controller.go`
 
 ### Endpoint `/internal/documents/create` - Detalle
 

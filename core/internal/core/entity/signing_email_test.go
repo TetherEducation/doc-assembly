@@ -18,6 +18,17 @@ func TestSetSigningEmailStoresTrimmedValues(t *testing.T) {
 	}
 }
 
+func TestSetSigningEmailInitializesNullMetadata(t *testing.T) {
+	doc := &Document{Metadata: []byte("null")}
+	want := SigningEmail{Subject: "Invitation"}
+	if err := doc.SetSigningEmail(want); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.SigningEmail(); got != want {
+		t.Fatalf("SigningEmail() = %+v, want %+v", got, want)
+	}
+}
+
 func TestSetSigningEmailKeepsOtherMetadata(t *testing.T) {
 	doc := &Document{Metadata: []byte(`{"source":"crm","count":3}`)}
 	if err := doc.SetSigningEmail(SigningEmail{Message: "Hola"}); err != nil {

@@ -65,6 +65,9 @@ func (b *TypstBuilder) Build(doc *portabledoc.Document) (string, int, []port.Sig
 	// Heading styles
 	sb.WriteString(b.headingStyles())
 
+	// Hyperlink styles
+	sb.WriteString(b.linkStyles())
+
 	// Set page dimensions for column and signature field calculations
 	b.converter.SetPageWidthPx(doc.PageConfig.Width)
 	b.converter.SetContentWidthPx(doc.PageConfig.Width - doc.PageConfig.Margins.Left - doc.PageConfig.Margins.Right)
@@ -187,6 +190,16 @@ func (b *TypstBuilder) headingStyles() string {
 	}
 	sb.WriteString("\n")
 	return sb.String()
+}
+
+// linkStyles generates show rules that render every hyperlink in the link color and
+// underlined. Hosts that replace the design tokens without a LinkColor get the default.
+func (b *TypstBuilder) linkStyles() string {
+	color := b.tokens.LinkColor
+	if color == "" {
+		color = DefaultDesignTokens().LinkColor
+	}
+	return fmt.Sprintf("#show link: set text(fill: rgb(%q))\n#show link: underline\n\n", color)
 }
 
 // RemoteImages returns the map of remote image URLs to local filenames

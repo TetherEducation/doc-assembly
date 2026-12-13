@@ -66,11 +66,15 @@ func (d *Document) SetSigningEmail(email SigningEmail) error {
 	if err := email.Validate(); err != nil {
 		return err
 	}
-	meta := map[string]json.RawMessage{}
+	var meta map[string]json.RawMessage
 	if len(d.Metadata) > 0 {
 		if err := json.Unmarshal(d.Metadata, &meta); err != nil {
 			return fmt.Errorf("reading document metadata: %w", err)
 		}
+	}
+	// Decoding a JSON null leaves the map nil, just like missing metadata.
+	if meta == nil {
+		meta = make(map[string]json.RawMessage)
 	}
 	raw, err := json.Marshal(email.Normalized())
 	if err != nil {

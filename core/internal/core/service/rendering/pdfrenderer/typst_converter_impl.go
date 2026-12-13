@@ -408,7 +408,7 @@ func (c *typstConverter) injector(node portabledoc.Node) string {
 	// Empty value handling
 	if value == "" {
 		if showLabelIfEmpty {
-			return escapeTypst(prefix) + escapeTypst(suffix)
+			return c.applyInjectorLink(escapeTypst(prefix)+escapeTypst(suffix), node.Marks)
 		}
 		return ""
 	}
@@ -418,10 +418,10 @@ func (c *typstConverter) injector(node portabledoc.Node) string {
 
 	if hasWidth && widthPx > 0 {
 		widthPt := widthPx * pxToPt
-		return fmt.Sprintf("#box(width: %.1fpt)[%s]", widthPt, content)
+		content = fmt.Sprintf("#box(width: %.1fpt)[%s]", widthPt, content)
 	}
 
-	return content
+	return c.applyInjectorLink(content, node.Marks)
 }
 
 func (c *typstConverter) buildInjectorContent(prefix, value, suffix string) string {
@@ -817,6 +817,13 @@ func (c *typstConverter) text(node portabledoc.Node) string {
 	}
 
 	txt := escapeTypst(*node.Text)
+	if hasLinkMark(node.Marks) {
+		// Typst turns URL-looking text in markup into a link of its own, and that inner
+		// link wins over the mark's: text "https://x.cl/" under a link to
+		// "https://x.cl/{{rbd}}" would point at the bare URL. Escaped slashes keep the
+		// text as plain characters inside the mark's link.
+		txt = strings.ReplaceAll(txt, "/", `\/`)
+	}
 	for _, mark := range node.Marks {
 		txt = c.applyMark(txt, mark)
 	}
@@ -856,11 +863,46 @@ func (c *typstConverter) applyHighlightMark(txt string, mark portabledoc.Mark) s
 }
 
 func (c *typstConverter) applyLinkMark(txt string, mark portabledoc.Mark) string {
-	href, _ := mark.Attrs["href"].(string)
-	if href == "" {
+	href, ok := portabledoc.ResolveHref(portabledoc.LinkHref(mark), c.resolveHrefVariable)
+	if !ok {
 		return txt
 	}
 	return fmt.Sprintf("#link(\"%s\")[%s]", escapeTypstString(href), txt)
+}
+
+// resolveHrefVariable returns the value a {{variableId}} token in a link href stands
+// for: the value an injector chip for that variable would print, before its prefix and
+// suffix, falling back to the variable's global default.
+func (c *typstConverter) resolveHrefVariable(variableID string) string {
+	isRoleVar := strings.HasPrefix(variableID, portabledoc.RoleVariablePrefix)
+	if value := c.resolveInjectorValue(variableID, isRoleVar, nil); value != "" {
+		return value
+	}
+	return c.getDefaultValue(variableID)
+}
+
+func hasLinkMark(marks []portabledoc.Mark) bool {
+	for _, mark := range marks {
+		if mark.Type == portabledoc.MarkTypeLink {
+			return true
+		}
+	}
+	return false
+}
+
+// applyInjectorLink wraps an injector's rendered output in the link mark it carries,
+// if any, so a link the user extended over a chip stays clickable across it. Injectors
+// apply no other marks.
+func (c *typstConverter) applyInjectorLink(content string, marks []portabledoc.Mark) string {
+	if content == "" {
+		return content
+	}
+	for _, mark := range marks {
+		if mark.Type == portabledoc.MarkTypeLink {
+			return c.applyLinkMark(content, mark)
+		}
+	}
+	return content
 }
 
 func (c *typstConverter) applyTextStyleMark(txt string, mark portabledoc.Mark) string {

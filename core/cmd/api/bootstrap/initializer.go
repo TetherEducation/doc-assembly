@@ -31,6 +31,7 @@ import (
 	systeminjectablerepo "github.com/TetherEducation/doc-assembly/core/internal/adapters/secondary/database/postgres/system_injectable_repo"
 	systemrolerepo "github.com/TetherEducation/doc-assembly/core/internal/adapters/secondary/database/postgres/system_role_repo"
 	tagrepo "github.com/TetherEducation/doc-assembly/core/internal/adapters/secondary/database/postgres/tag_repo"
+	templatecommentrepo "github.com/TetherEducation/doc-assembly/core/internal/adapters/secondary/database/postgres/template_comment_repo"
 	templaterepo "github.com/TetherEducation/doc-assembly/core/internal/adapters/secondary/database/postgres/template_repo"
 	templatetagrepo "github.com/TetherEducation/doc-assembly/core/internal/adapters/secondary/database/postgres/template_tag_repo"
 	templateversionapprovalrepo "github.com/TetherEducation/doc-assembly/core/internal/adapters/secondary/database/postgres/template_version_approval_repo"
@@ -138,6 +139,7 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 	templateVersionRepo := templateversionrepo.New(pool)
 	uploadedSourceRepo := uploadedsourcerepo.New(pool)
 	templateVersionApprovalRepo := templateversionapprovalrepo.New(pool)
+	templateCommentRepo := templatecommentrepo.New(pool)
 	templateTagRepo := templatetagrepo.New(pool)
 	templateVersionInjectableRepo := templateversioninjectablerepo.New(pool)
 	templateVersionSignerRoleRepo := templateversionsignerrolerepo.New(pool)
@@ -209,12 +211,14 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 	systemInjectableSvc := injectablesvc.NewSystemInjectableService(systemInjectableRepo, injReg)
 
 	// --- Services: Template ---
-	templateSvc := templatesvc.NewTemplateService(templateRepo, templateVersionRepo, templateTagRepo, workspaceRepo, e.processResolver)
+	templateSvc := templatesvc.NewTemplateService(
+		templateRepo, templateVersionRepo, templateTagRepo, folderRepo, tagRepo, workspaceRepo, e.processResolver,
+	)
 	contentValidator := contentvalidator.New(injectableSvc)
 	templateVersionSvc := templatesvc.NewTemplateVersionService(
 		templateVersionRepo, templateVersionInjectableRepo, templateVersionSignerRoleRepo,
 		systemInjectableRepo, templateRepo, templateTagRepo, contentValidator, workspaceRepo,
-		uploadedSourceRepo,
+		uploadedSourceRepo, folderRepo,
 	)
 
 	// --- Storage Adapter ---
@@ -253,7 +257,14 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 	}
 
 	// --- Services: Document ---
-	eventEmitter := documentsvc.NewEventEmitter(documentEventRepo)
+	// Opt-in (signing.document_timeline): record the full signing timeline
+	// (sent, each signer viewed/signed/declined, completed/declined) in
+	// document_events. Off, only creation and user actions are recorded.
+	eventEmitter := documentsvc.NewEventEmitter(documentEventRepo, documentsvc.WithDocumentTimeline(cfg.Signing.DocumentTimeline))
+	var timelineEvents port.DocumentEventRepository
+	if cfg.Signing.DocumentTimeline {
+		timelineEvents = documentEventRepo
+	}
 	publicURL := cfg.Server.PublicURL
 	notificationSvc := documentsvc.NewNotificationService(notificationProvider, documentRecipientRepo, documentRepo, documentAccessTokenRepo, publicURL)
 
@@ -275,6 +286,7 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 		StorageAdapter:    storageAdapter,
 		StorageEnabled:    cfg.Storage.Enabled,
 		CompletionHandler: e.documentCompletedHandler,
+		TimelineEvents:    timelineEvents,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("river: %w", err)
@@ -364,6 +376,10 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 		templateVersionApprovalRepo, templateVersionRepo,
 	)
 	internalApprovalCtrl := controller.NewInternalApprovalController(templateApprovalSvc)
+	templateCommentSvc := templatesvc.NewTemplateCommentService(
+		templateCommentRepo, templateVersionRepo, templateRepo,
+	)
+	internalCommentCtrl := controller.NewInternalCommentController(templateCommentSvc)
 	// --- Document Access Service (email-verification gate) ---
 	paCfg := &cfg.PublicAccess
 	rateLimitMax := paCfg.RateLimitMax
@@ -444,6 +460,7 @@ func (e *Engine) initialize(ctx context.Context) (*appComponents, error) { //nol
 		internalDocCtrl,
 		internalTemplateCtrl,
 		internalApprovalCtrl,
+		internalCommentCtrl,
 		publicDocAccessCtrl,
 		publicSigningCtrl,
 		publicReadOnlyViewCtrl,
@@ -557,6 +574,7 @@ func (e *Engine) resolveSigningProvider(cfg *config.Config) (port.SigningProvide
 
 			SequentialSigningOrder: cfg.Signing.SequentialOrder,
 			DocumentLanguage:       cfg.Signing.DocumentLanguage,
+			TitleAsFileName:        cfg.Signing.DocumentFilenameFromTitle,
 		})
 	}
 }
@@ -645,6 +663,7 @@ func (e *Engine) resolveWebhookHandlers(cfg *config.Config) (map[string]port.Web
 
 			SequentialSigningOrder: cfg.Signing.SequentialOrder,
 			DocumentLanguage:       cfg.Signing.DocumentLanguage,
+			TitleAsFileName:        cfg.Signing.DocumentFilenameFromTitle,
 		})
 		if err != nil {
 			return nil, err
