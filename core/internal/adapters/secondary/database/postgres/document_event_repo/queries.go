@@ -42,9 +42,9 @@ const (
 		)
 	`
 
-	// queryUpgradeSignedTime replaces an engine-guessed signing time with the
+	// queryUpgradeRecipientTime replaces an observed recipient event time with the
 	// provider's, on the same event.
-	queryUpgradeSignedTime = `
+	queryUpgradeRecipientTime = `
 		UPDATE execution.document_events
 		SET created_at = $5::timestamptz, metadata = $4::jsonb, actor_type = $6::varchar
 		WHERE document_id = $1::uuid

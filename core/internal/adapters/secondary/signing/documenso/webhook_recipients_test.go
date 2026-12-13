@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TetherEducation/doc-assembly/core/internal/core/entity"
 	"github.com/TetherEducation/doc-assembly/core/internal/core/port"
 )
 
@@ -79,5 +80,44 @@ func TestParseWebhookUnreadableTimeFallsBackToFirstSigner(t *testing.T) {
 	}
 	if event.Recipients[0].SignedAt != nil {
 		t.Fatalf("an unreadable time must not be guessed: %+v", event.Recipients[0])
+	}
+}
+
+func TestPerRecipientSendRequiresProviderConfirmation(t *testing.T) {
+	event := parseWebhook(t, `{"event":"DOCUMENT_SENT","payload":{"id":7,"recipients":[
+        {"id":11,"sendStatus":"SENT","sentAt":"2026-10-30T12:06:58-05:00","signingStatus":"SIGNED","signedAt":"2026-10-30T17:13:42Z"},
+        {"id":12,"sendStatus":"NOT_SENT","sentAt":"2026-10-30T17:06:58Z"},
+        {"id":13,"sendStatus":"SENT","sentAt":"bad"},
+        {"id":14,"signingStatus":"SIGNED"},
+        {"id":15,"sendStatus":"SENT"}
+    ]}}`)
+	results, _, _ := processRecipients([]recipientResponse{
+		{ID: 11, SendStatus: "SENT", SentAt: "2026-10-30T12:06:58-05:00", SignedAt: "2026-10-30T17:13:42Z"},
+		{ID: 12, SendStatus: "NOT_SENT", SentAt: "2026-10-30T17:06:58Z"},
+		{ID: 13, SendStatus: "SENT", SentAt: "bad"},
+		{ID: 14, Status: "SENT"},
+		{ID: 15, SendStatus: "SENT"},
+	})
+	want := mustTime(t, "2026-10-30T17:06:58Z")
+	if len(event.Recipients) != 5 || len(results) != 5 {
+		t.Fatal("missing recipient states")
+	}
+	for i, r := range results {
+		for _, s := range []*entity.RecipientSend{event.Recipients[i].Send, r.Send} {
+			switch i {
+			case 0:
+				if s == nil || s.SentAt == nil || !s.SentAt.Equal(want) {
+					t.Fatalf("wrong send time for signer 1: %v", s)
+				}
+			case 1, 3:
+				if s != nil {
+					t.Errorf("recipient %d lacks send confirmation", i)
+				}
+			case 2, 4:
+				if s == nil || s.SentAt != nil {
+					t.Errorf("recipient %d: expect a send without a timestamp", i)
+				}
+			}
+		}
 	}
 }

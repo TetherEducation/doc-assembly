@@ -58,16 +58,18 @@ func TestSigningTimeline_TwoSignerFlowRecordsEachEventOnce(t *testing.T) {
 	require.Equal(t, []string{
 		entity.EventDocumentCreated,
 		entity.EventDocumentSent,
+		entity.EventRecipientSent + " signer1@example.com",
 		entity.EventRecipientDelivered + " signer1@example.com",
 		entity.EventRecipientSigned + " signer1@example.com",
+		entity.EventRecipientSent + " signer2@example.com",
 		entity.EventRecipientDelivered + " signer2@example.com",
 		entity.EventRecipientSigned + " signer2@example.com",
 		entity.EventDocumentCompleted,
 	}, keys)
 
 	for _, r := range rows {
-		if r.EventType == entity.EventRecipientSigned {
-			require.Equal(t, entity.TimelineTimeProvider, r.TimeSource, "%s should carry the provider's signing time", r.key())
+		if r.EventType == entity.EventRecipientSigned || r.EventType == entity.EventRecipientSent {
+			require.Equal(t, entity.TimelineTimeProvider, r.TimeSource, "%s should carry the provider's time", r.key())
 		}
 	}
 }
@@ -156,9 +158,10 @@ func runTwoSignerTimelineFlow(t *testing.T, timeline bool) []timelineRow {
 		t.Helper()
 		var recipients []port.WebhookRecipientState
 		for _, id := range []string{s1, s2} {
-			if r := provider.GetMockRecipient(id); r.Status == "SIGNED" {
-				recipients = append(recipients, port.WebhookRecipientState{ProviderRecipientID: id, Signed: true, SignedAt: r.SignedAt})
-			}
+			r := provider.GetMockRecipient(id)
+			recipients = append(recipients, port.WebhookRecipientState{
+				ProviderRecipientID: id, Send: r.Send, Signed: r.Status == "SIGNED", SignedAt: r.SignedAt,
+			})
 		}
 		require.NoError(t, svc.HandleWebhookEvent(ctx, &port.WebhookEvent{
 			EventType:              eventType,
@@ -176,6 +179,21 @@ func runTwoSignerTimelineFlow(t *testing.T, timeline bool) []timelineRow {
 		require.NoError(t, executor.RefreshAttemptProviderStatus(ctx, attempt.ID))
 	}
 
+	// Submission alone must never manufacture sends for sequential signers.
+	if timeline {
+		require.Len(t, fx.timelineRows(t, ctx), 2)
+	}
+	sent1 := time.Now().UTC().Truncate(time.Microsecond)
+	provider.SimulateSend(s1, nil)
+	webhook("DOCUMENT_SENT", s1, entity.RecipientStatusSent, entity.SigningAttemptStatusSigningReady)
+	if timeline {
+		rows := fx.timelineRows(t, ctx)
+		require.Len(t, rows, 3)
+		require.Equal(t, entity.TimelineTimeEngine, rows[2].TimeSource)
+	}
+	// A later refresh supplies the missing time and must update in place.
+	provider.SimulateSend(s1, &sent1)
+	refresh()
 	// Signer 1 opens: webhook first, then the refresh sees the same.
 	provider.SimulateView(s1)
 	webhook("RECIPIENT_VIEWED", s1, entity.RecipientStatusDelivered, entity.SigningAttemptStatusSigning)
@@ -184,6 +202,9 @@ func runTwoSignerTimelineFlow(t *testing.T, timeline bool) []timelineRow {
 	provider.SimulateSign(s1)
 	refresh()
 	webhook("RECIPIENT_SIGNED", s1, entity.RecipientStatusSigned, entity.SigningAttemptStatusSigning)
+	sent2 := time.Now().UTC().Truncate(time.Microsecond)
+	provider.SimulateSend(s2, &sent2)
+	refresh()
 	// Signer 2 opens: refresh first, then the webhook.
 	provider.SimulateView(s2)
 	refresh()
@@ -197,7 +218,13 @@ func runTwoSignerTimelineFlow(t *testing.T, timeline bool) []timelineRow {
 	webhook("DOCUMENT_COMPLETED", s2, entity.RecipientStatusSigned, entity.SigningAttemptStatusCompleted)
 
 	require.Equal(t, entity.SigningAttemptStatusCompleted, fx.mustAttempt(t, ctx, attempt.ID).Status)
-	return fx.timelineRows(t, ctx)
+	rows := fx.timelineRows(t, ctx)
+	if timeline {
+		require.Len(t, rows, 9)
+		require.True(t, rows[2].CreatedAt.Equal(sent1))
+		require.True(t, rows[5].CreatedAt.Equal(sent2))
+	}
+	return rows
 }
 
 // TestDocumentEventRepo_CreateOnceDedupes checks CreateOnce writes an event

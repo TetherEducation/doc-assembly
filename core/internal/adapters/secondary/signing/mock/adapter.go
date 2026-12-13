@@ -27,6 +27,7 @@ type mockDocument struct {
 }
 
 type mockRecipient struct {
+	Send       *entity.RecipientSend
 	ID         string
 	DocumentID string
 	RoleID     string
@@ -289,6 +290,7 @@ func (a *Adapter) GetProviderDocumentStatus(_ context.Context, req *port.GetProv
 			anyDeclined = true
 		}
 		recipientResults = append(recipientResults, port.RecipientStatusResult{
+			Send:                r.Send,
 			ProviderRecipientID: r.ID,
 			Status:              status,
 			SignedAt:            r.SignedAt,
@@ -381,6 +383,15 @@ func (a *Adapter) SimulateSign(recipientID string) {
 	now := time.Now()
 	r.Status = "SIGNED"
 	r.SignedAt = &now
+}
+
+// SimulateSend acknowledges a single signing request without opening it.
+func (a *Adapter) SimulateSend(recipientID string, sentAt *time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if r := a.recipients[recipientID]; r != nil {
+		r.Send = &entity.RecipientSend{SentAt: sentAt}
+	}
 }
 
 // SimulateView marks a recipient as having opened the document (DELIVERED),

@@ -79,22 +79,22 @@ func (r *Repository) CreateOnceTx(ctx context.Context, tx pgx.Tx, event *entity.
 	if err != nil {
 		return fmt.Errorf("creating document event once: %w", err)
 	}
-	if tag.RowsAffected() > 0 || !providerSignedTime(event) {
+	if tag.RowsAffected() > 0 || !providerRecipientTime(event) {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, queryUpgradeSignedTime,
+	if _, err := tx.Exec(ctx, queryUpgradeRecipientTime,
 		event.DocumentID, event.EventType, nilIfEmpty(event.RecipientID),
 		event.Metadata, event.CreatedAt, event.ActorType,
 	); err != nil {
-		return fmt.Errorf("updating signed event time: %w", err)
+		return fmt.Errorf("updating recipient event time: %w", err)
 	}
 	return nil
 }
 
-// providerSignedTime reports whether event is a RECIPIENT_SIGNED event timed
+// providerRecipientTime reports whether event is a signature or send timed
 // by the provider, which replaces an engine-guessed time.
-func providerSignedTime(event *entity.DocumentEvent) bool {
-	if event.EventType != entity.EventRecipientSigned || len(event.Metadata) == 0 {
+func providerRecipientTime(event *entity.DocumentEvent) bool {
+	if (event.EventType != entity.EventRecipientSigned && event.EventType != entity.EventRecipientSent) || len(event.Metadata) == 0 {
 		return false
 	}
 	var meta struct {

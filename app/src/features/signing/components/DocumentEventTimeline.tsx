@@ -186,6 +186,10 @@ export function DocumentEventTimeline({
               </p>
               <div className="mt-1 flex items-center gap-2">
                 <span className="font-mono text-xs text-muted-foreground">
+                  {event.eventType === 'RECIPIENT_SENT' &&
+                    event.metadata?.timeSource === 'engine' && (
+                      <>{t('signing.detail.firstObserved', 'First observed')} </>
+                    )}
                   {formatTimestamp(event.createdAt)}
                 </span>
                 {event.actorType && (

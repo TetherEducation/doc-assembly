@@ -1011,6 +1011,12 @@ func applyProviderRecipientStatusTx(
 	now time.Time,
 ) error {
 	result, hasProviderStatus := providerStatusForAttemptRecipient(rec, byProviderID)
+	if timelineEvents != nil && hasProviderStatus && result.Send != nil {
+		event := result.Send.TimelineEvent(documentID, rec, entity.ActorScheduler, now)
+		if err := recordTimelineEventTx(ctx, tx, timelineEvents, event); err != nil {
+			return err
+		}
+	}
 	newStatus := refreshedRecipientStatus(result, hasProviderStatus, status.Status)
 	if newStatus == "" {
 		return nil

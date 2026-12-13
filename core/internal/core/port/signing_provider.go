@@ -288,6 +288,8 @@ type RecipientResult struct {
 
 // RecipientStatusResult contains current provider state for one recipient.
 type RecipientStatusResult struct {
+	// Send is present only when the provider confirms this recipient's send.
+	Send                *entity.RecipientSend
 	ProviderRecipientID string
 	Status              entity.RecipientStatus
 	SignedAt            *time.Time
@@ -321,6 +323,8 @@ type WebhookEvent struct {
 
 // WebhookRecipientState is one recipient as a provider webhook reports it.
 type WebhookRecipientState struct {
+	// Send is present only when the provider confirms this recipient's send.
+	Send                *entity.RecipientSend
 	ProviderRecipientID string
 	Signed              bool
 	// SignedAt is when the provider says the recipient signed; nil when it
