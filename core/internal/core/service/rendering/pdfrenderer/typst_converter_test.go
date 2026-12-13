@@ -1918,3 +1918,71 @@ func TestTypstConverter_InteractiveFieldInvalidAttrs(t *testing.T) {
 // Ensure unused import is satisfied
 var _ = port.SignatureField{}
 var _ = entity.ListValue{}
+
+// --- Variables in link addresses ---
+
+func TestTypstConverter_MarkLinkResolvesHrefVariable(t *testing.T) {
+	c := newTestConverter(map[string]any{"rbd": float64(12345)}, nil)
+	href := "https://admision.mineduc.cl/vitrina-vue/establecimiento/{{rbd}}"
+	got := c.convertNode(markedTextNode("ficha", markOf(portabledoc.MarkTypeLink, map[string]any{"href": href})))
+	want := `#link("https://admision.mineduc.cl/vitrina-vue/establecimiento/12345")[ficha]`
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestTypstConverter_MarkLinkHrefVariableFallsBackToDefault(t *testing.T) {
+	c := newTestConverter(nil, map[string]string{"rbd": "999"})
+	got := c.convertNode(markedTextNode("ficha", markOf(portabledoc.MarkTypeLink, map[string]any{"href": "https://x.cl/{{rbd}}"})))
+	if got != `#link("https://x.cl/999")[ficha]` {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestTypstConverter_MarkLinkUnsafeResolvedHrefRendersPlainText(t *testing.T) {
+	c := newTestConverter(map[string]any{"site": "javascript:alert(1)"}, nil)
+	got := c.convertNode(markedTextNode("click", markOf(portabledoc.MarkTypeLink, map[string]any{"href": "{{site}}"})))
+	if got != "click" {
+		t.Errorf("got %q, want plain text", got)
+	}
+}
+
+func TestTypstConverter_InjectorWithLinkMarkIsWrappedInLink(t *testing.T) {
+	c := newTestConverter(map[string]any{"rbd": "12345"}, nil)
+	node := portabledoc.Node{
+		Type:  portabledoc.NodeTypeInjector,
+		Attrs: map[string]any{"variableId": "rbd", "type": "TEXT"},
+		Marks: []portabledoc.Mark{
+			markOf(portabledoc.MarkTypeBold),
+			markOf(portabledoc.MarkTypeLink, map[string]any{"href": "https://x.cl/{{rbd}}"}),
+		},
+	}
+	got := c.convertNode(node)
+	if got != `#link("https://x.cl/12345")[12345]` {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestTypstConverter_InjectorWithoutValueIgnoresLinkMark(t *testing.T) {
+	c := newTestConverter(nil, nil)
+	node := portabledoc.Node{
+		Type:  portabledoc.NodeTypeInjector,
+		Attrs: map[string]any{"variableId": "rbd", "type": "TEXT"},
+		Marks: []portabledoc.Mark{markOf(portabledoc.MarkTypeLink, map[string]any{"href": "https://x.cl"})},
+	}
+	if got := c.convertNode(node); got != "" {
+		t.Errorf("got %q, want empty", got)
+	}
+}
+
+func TestTypstConverter_MarkLinkEscapesURLText(t *testing.T) {
+	// Without escaping, Typst would auto-link the URL text itself and that inner link
+	// would override the resolved href.
+	c := newTestConverter(map[string]any{"rbd": "6085"}, nil)
+	node := markedTextNode("https://x.cl/est/", markOf(portabledoc.MarkTypeLink, map[string]any{"href": "https://x.cl/est/{{rbd}}"}))
+	got := c.convertNode(node)
+	want := `#link("https://x.cl/est/6085")[https:\/\/x.cl\/est\/]`
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

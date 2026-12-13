@@ -27,6 +27,7 @@ import { SignatureExtension } from '@/features/editor/extensions/Signature'
 import { ConditionalExtension } from '@/features/editor/extensions/Conditional'
 import { ImageExtension } from '@/features/editor/extensions/Image'
 import { PageBreakHR } from '@/features/editor/extensions/PageBreak'
+import { DocumentLinkExtension } from '@/features/editor/extensions/Link'
 import {
   TableExtension,
   TableRowExtension,
@@ -46,6 +47,7 @@ import { createPublicInteractiveFieldComponent } from './PublicInteractiveField'
 import { PublicSignatureBlock } from './PublicSignatureBlock'
 import { EmbeddedSigningFrame } from './EmbeddedSigningFrame'
 import { PDFPreview } from './PDFPreview'
+import { PublicDocumentHeader } from './PublicDocumentHeader'
 import { PublicDocumentAccessPage } from './PublicDocumentAccessPage'
 import { FloatingSigningProgress, type SigningProgressTask } from './FloatingSigningProgress'
 import type {
@@ -516,6 +518,9 @@ function PublicSigningPageContent({ token, language, embedded }: PublicSigningPa
           {/* Document content (TipTap read-only editor) */}
           <div className="mb-8 rounded-lg border border-border bg-card shadow-sm">
             <div className="p-8">
+              {data.form.header && (
+                <PublicDocumentHeader header={data.form.header} />
+              )}
               <DocumentViewer
                 content={data.form.content}
                 signerRoleId={data.form.roleId}
@@ -1023,7 +1028,9 @@ function DocumentViewer({
       extensions: [
         StarterKit.configure({
           heading: { levels: [1, 2, 3] },
+          link: false,
         }),
+        DocumentLinkExtension.configure({ mode: 'view' }),
         TextStyle,
         Color,
         FontFamily.configure({ types: ['textStyle'] }),

@@ -5,6 +5,7 @@ export { SignatureExtension, SignatureComponent } from './Signature'
 export { ConditionalExtension, ConditionalComponent } from './Conditional'
 export { ImageExtension, ImageComponent, ImageAlignSelector } from './Image'
 export { PageBreakHR, PageBreakHRComponent } from './PageBreak'
+export { DocumentLinkExtension, DOCUMENT_LINK_CLASS } from './Link'
 export {
   InteractiveFieldExtension,
   InteractiveFieldComponent,
@@ -52,6 +53,7 @@ export type {
   ImageAlignOption,
 } from './Image'
 export type { SlashCommand, SlashCommandsOptions } from './SlashCommands'
+export type { DocumentLinkOptions } from './Link'
 export type { TableStylesAttrs, TableAttrs, TableCellAttrs } from './Table'
 export type { TableInjectorAttrs, TableInjectorOptions } from './TableInjector'
 export type { ListInjectorAttrs, ListInjectorOptions } from './ListInjector'

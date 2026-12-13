@@ -18,6 +18,7 @@ import type {
   BackendVariable,
 } from '../types/document-format'
 import { getInjectableVariableIds } from '../types/signer-roles'
+import { extractHrefVariableIds } from '../utils/link-href'
 
 // =============================================================================
 // Types
@@ -131,11 +132,52 @@ function validateInjectorReferences(
       }
     }
 
+    validateLinkHrefReferences(node, context, nodePath)
+
     // Recurse into child content
     if (node.content) {
       validateInjectorReferences(node.content, context, nodePath)
     }
   }
+}
+
+/**
+ * Validates `{{variableId}}` tokens inside link addresses
+ */
+function validateLinkHrefReferences(
+  node: ProseMirrorNode,
+  context: ValidationContext,
+  nodePath: string
+): void {
+  node.marks?.forEach((mark, markIndex) => {
+    if (mark.type !== 'link') return
+    const hrefPath = `${nodePath}.marks[${markIndex}].attrs.href`
+
+    for (const variableId of extractHrefVariableIds(mark.attrs?.href as string | undefined)) {
+      if (!context.documentVariableIds.has(variableId)) {
+        addWarning(
+          context,
+          'UNDEFINED_LINK_VARIABLE',
+          hrefPath,
+          `Variable "${variableId}" referenciada en enlace no está en variableIds del documento`,
+          'Añade el ID de la variable a la lista variableIds'
+        )
+      }
+
+      if (
+        context.backendVariableIds.size > 0 &&
+        !context.backendVariableIds.has(variableId)
+      ) {
+        addWarning(
+          context,
+          'ORPHANED_LINK_VARIABLE',
+          hrefPath,
+          `Variable "${variableId}" no existe en el backend`,
+          'La variable puede haber sido eliminada o el ID es incorrecto'
+        )
+      }
+    }
+  })
 }
 
 function validateImageReferences(
@@ -678,6 +720,13 @@ export function getUsedVariableIds(document: PortableDocument): string[] {
 
       if ((node.type === 'image' || node.type === 'customImage') && node.attrs?.injectableId) {
         ids.add(node.attrs.injectableId as string)
+      }
+
+      for (const mark of node.marks ?? []) {
+        if (mark.type !== 'link') continue
+        for (const id of extractHrefVariableIds(mark.attrs?.href as string | undefined)) {
+          ids.add(id)
+        }
       }
 
       if (node.type === 'conditional' && node.attrs?.conditions) {

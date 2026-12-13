@@ -3,6 +3,7 @@ package controller
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -54,12 +55,14 @@ func (c *PublicReadOnlyViewController) GetReadOnlyView(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.NewReadOnlyViewResponse(resp))
 }
 
-// GetReadOnlyViewPDF serves the read-only PDF inline for a given access token.
+// GetReadOnlyViewPDF serves the read-only PDF for a given access token, inline
+// by default or as an attachment when ?download=1 is set.
 // @Summary Get public read-only view PDF
-// @Description Returns the document PDF for a VIEW_ONLY token when the document is in PDF mode.
+// @Description Returns the document PDF for a VIEW_ONLY token when the document is in PDF mode. With download=1 (or true) the response is sent as an attachment so the browser saves it instead of displaying it.
 // @Tags Public Read-Only View
 // @Produce application/pdf
 // @Param token path string true "Read-only view token"
+// @Param download query bool false "Send the PDF as an attachment (download) instead of inline"
 // @Success 200 {file} binary
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
@@ -73,7 +76,7 @@ func (c *PublicReadOnlyViewController) GetReadOnlyViewPDF(ctx *gin.Context) {
 		return
 	}
 
-	writeReadOnlyPDFHeaders(ctx, filename, len(pdfBytes))
+	writeReadOnlyPDFHeaders(ctx, filename, len(pdfBytes), wantsDownload(ctx))
 	ctx.Data(http.StatusOK, "application/pdf", pdfBytes)
 }
 
@@ -87,12 +90,71 @@ func (c *PublicReadOnlyViewController) HeadReadOnlyViewPDF(ctx *gin.Context) {
 		return
 	}
 
-	writeReadOnlyPDFHeaders(ctx, filename, len(pdfBytes))
+	writeReadOnlyPDFHeaders(ctx, filename, len(pdfBytes), wantsDownload(ctx))
 	ctx.Status(http.StatusOK)
 }
 
-func writeReadOnlyPDFHeaders(ctx *gin.Context, filename string, size int) {
-	ctx.Header("Content-Disposition", fmt.Sprintf("inline; filename=\"%s\"", filename))
+func writeReadOnlyPDFHeaders(ctx *gin.Context, filename string, size int, download bool) {
+	dispositionType := "inline"
+	if download {
+		dispositionType = "attachment"
+	}
+	ctx.Header("Content-Disposition", contentDisposition(dispositionType, filename))
 	ctx.Header("Content-Length", fmt.Sprintf("%d", size))
 	ctx.Header("Content-Type", "application/pdf")
+}
+
+// wantsDownload reports whether the request asked for the PDF as an attachment.
+func wantsDownload(ctx *gin.Context) bool {
+	v := ctx.Query("download")
+	return v == "1" || strings.EqualFold(v, "true")
+}
+
+// contentDisposition builds a Content-Disposition value whose quoted filename
+// is plain printable ASCII. When the filename had to be altered to get there
+// (quotes, backslashes, control or non-ASCII characters), the original is also
+// sent as an RFC 5987 filename* parameter so accented titles survive.
+func contentDisposition(dispositionType, filename string) string {
+	fallback := asciiFilename(filename)
+	if fallback == filename {
+		return fmt.Sprintf("%s; filename=\"%s\"", dispositionType, fallback)
+	}
+	return fmt.Sprintf("%s; filename=\"%s\"; filename*=UTF-8''%s", dispositionType, fallback, rfc5987Encode(filename))
+}
+
+func asciiFilename(filename string) string {
+	var b strings.Builder
+	for _, r := range filename {
+		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' {
+			b.WriteByte('_')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// rfc5987Encode percent-encodes every byte outside RFC 5987's attr-char set.
+func rfc5987Encode(s string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if isAttrChar(c) {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&0x0f])
+	}
+	return b.String()
+}
+
+func isAttrChar(c byte) bool {
+	switch {
+	case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		return true
+	}
+	return strings.IndexByte("!#$&+-.^_`|~", c) >= 0
 }

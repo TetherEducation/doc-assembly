@@ -11,6 +11,7 @@ import { Extension, type Editor, type JSONContent } from '@tiptap/core'
 import { cn } from '@/lib/utils'
 import { ImageInsertModal, type ImageInsertResult } from './ImageInsertModal'
 import { LineSpacingExtension } from '../extensions/LineSpacing'
+import { DocumentLinkExtension, type DocumentLinkOptions } from '../extensions/Link'
 import { useDocumentHeaderStore, type DocumentHeaderLayout } from '../stores/document-header-store'
 import { StoredMarksPersistenceExtension } from '../extensions/StoredMarksPersistence'
 import { hasMeaningfulHeaderContent, normalizeHeaderContent } from '../utils/document-header'
@@ -18,6 +19,7 @@ import { IMAGE_VARIABLE_PLACEHOLDER_SRC } from '../utils/image-variable-placehol
 
 interface DocumentPageHeaderProps {
   editable: boolean
+  linkMode?: DocumentLinkOptions['mode']
   active?: boolean
   onActivate?: () => void
   onTextEditorFocus?: (editor: Editor) => void
@@ -192,6 +194,7 @@ function LayoutPicker({
 
 export function DocumentPageHeader({
   editable,
+  linkMode = 'edit',
   active = false,
   onActivate,
   onTextEditorFocus,
@@ -268,7 +271,8 @@ export function DocumentPageHeader({
   const headerEditor = useEditor({
     immediatelyRender: false,
     extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+      StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false }),
+      DocumentLinkExtension.configure({ mode: linkMode }),
       TextStyle,
       Color,
       FontFamily.configure({ types: ['textStyle'] }),

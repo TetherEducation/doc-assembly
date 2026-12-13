@@ -42,6 +42,7 @@ func unescapeTypst(s string) string {
 		"\\>", ">",
 		"\\[", "[",
 		"\\]", "]",
+		"\\/", "/", // escaped inside link text, see typstConverter.text
 	)
 	return replacer.Replace(s)
 }

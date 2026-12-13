@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -673,10 +674,12 @@ func (s *PreSigningService) buildPreviewFormResponse(
 	portableDoc *portabledoc.Document,
 	portableRoleID string,
 ) (*documentuc.PublicSigningResponse, error) {
-	content, err := s.resolveContent(ctx, portableDoc, doc)
+	injectables, signerRoleValues := s.loadPreviewValues(ctx, doc, portableDoc)
+	content, err := resolveContent(portableDoc, injectables, signerRoleValues)
 	if err != nil {
 		return nil, fmt.Errorf("resolving content: %w", err)
 	}
+	header := s.resolvePreviewHeader(ctx, portableDoc.Header, injectables, signerRoleValues)
 	fields := extractInteractiveFieldsForRole(portableDoc, portableRoleID)
 
 	resp := &documentuc.PublicSigningResponse{
@@ -691,6 +694,7 @@ func (s *PreSigningService) buildPreviewFormResponse(
 			RoleID:         portableRoleID,
 			Content:        content,
 			Fields:         fields,
+			Header:         header,
 		},
 	}
 	s.applyAccessFlags(resp, doc, recipient, token)
@@ -1038,16 +1042,13 @@ func (s *PreSigningService) validateTokenAllowUsed(ctx context.Context, token st
 	return accessToken, wasUsed, nil
 }
 
-// resolveContent serializes the portable doc content with injected values applied.
-func (s *PreSigningService) resolveContent(
+// loadPreviewValues returns the document's injected-values snapshot and the
+// signer role values used to resolve injectors for the HTML preview.
+func (s *PreSigningService) loadPreviewValues(
 	ctx context.Context,
-	portableDoc *portabledoc.Document,
 	doc *entity.Document,
-) (json.RawMessage, error) {
-	if portableDoc.Content == nil {
-		return nil, fmt.Errorf("document has no ProseMirror content")
-	}
-
+	portableDoc *portabledoc.Document,
+) (map[string]any, map[string]port.SignerRoleValue) {
 	signerRoleValues, err := s.loadSignerRoleValues(ctx, doc, portableDoc)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to load signer role values for preview content",
@@ -1060,6 +1061,19 @@ func (s *PreSigningService) resolveContent(
 	var injectables map[string]any
 	if doc.InjectedValuesSnapshot != nil {
 		_ = json.Unmarshal(doc.InjectedValuesSnapshot, &injectables)
+	}
+
+	return injectables, signerRoleValues
+}
+
+// resolveContent serializes the portable doc content with injected values applied.
+func resolveContent(
+	portableDoc *portabledoc.Document,
+	injectables map[string]any,
+	signerRoleValues map[string]port.SignerRoleValue,
+) (json.RawMessage, error) {
+	if portableDoc.Content == nil {
+		return nil, fmt.Errorf("document has no ProseMirror content")
 	}
 
 	resolvedContent := &portabledoc.ProseMirrorDoc{
@@ -1104,7 +1118,7 @@ func resolvePreviewNodes(
 				resolvedText := text
 				out = append(out, portabledoc.Node{
 					Type:  portabledoc.NodeTypeText,
-					Marks: node.Marks,
+					Marks: resolvePreviewLinkMarks(node.Marks, injectables),
 					Text:  &resolvedText,
 				})
 			}
@@ -1112,12 +1126,54 @@ func resolvePreviewNodes(
 		}
 
 		clone := node
+		clone.Marks = resolvePreviewLinkMarks(node.Marks, injectables)
 		if len(node.Content) > 0 {
 			clone.Content = resolvePreviewNodes(node.Content, injectables, signerRoleValues)
 		}
 		out = append(out, clone)
 	}
 
+	return out
+}
+
+// resolvePreviewLinkMarks substitutes {{variableId}} tokens in link hrefs with the
+// document's injected values, the same way the PDF renderer does, so the page never
+// receives a raw token. A link whose address does not resolve to a safe URL is dropped
+// and its text is shown without one. Other marks are returned as they are.
+func resolvePreviewLinkMarks(marks []portabledoc.Mark, injectables map[string]any) []portabledoc.Mark {
+	needsResolution := false
+	for _, mark := range marks {
+		if len(portabledoc.HrefVariableIDs(portabledoc.LinkHref(mark))) > 0 {
+			needsResolution = true
+			break
+		}
+	}
+	if !needsResolution {
+		return marks
+	}
+
+	valueOf := func(variableID string) string {
+		if raw, ok := injectables[variableID]; ok {
+			return formatPreviewInjectableValue(raw, "", "")
+		}
+		return ""
+	}
+
+	out := make([]portabledoc.Mark, 0, len(marks))
+	for _, mark := range marks {
+		if mark.Type != portabledoc.MarkTypeLink {
+			out = append(out, mark)
+			continue
+		}
+		href, ok := portabledoc.ResolveHref(portabledoc.LinkHref(mark), valueOf)
+		if !ok {
+			continue
+		}
+		attrs := make(map[string]any, len(mark.Attrs))
+		maps.Copy(attrs, mark.Attrs)
+		attrs["href"] = href
+		out = append(out, portabledoc.Mark{Type: mark.Type, Attrs: attrs})
+	}
 	return out
 }
 

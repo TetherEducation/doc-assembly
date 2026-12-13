@@ -455,3 +455,19 @@ func TestTypstBuilderTypographySetup_SetsHyphenationLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestTypstBuilderLinkStyles_UsesLinkColorToken(t *testing.T) {
+	tokens := DefaultDesignTokens()
+	tokens.LinkColor = "#112233"
+	got := NewTypstBuilder(&typstBuilderConverterStub{}, tokens).linkStyles()
+	if !strings.Contains(got, `#show link: set text(fill: rgb("#112233"))`) || !strings.Contains(got, "#show link: underline") {
+		t.Fatalf("expected link color and underline show rules, got %q", got)
+	}
+
+	// Hosts that build their own tokens without a link color still get blue links.
+	tokens.LinkColor = ""
+	got = NewTypstBuilder(&typstBuilderConverterStub{}, tokens).linkStyles()
+	if !strings.Contains(got, DefaultDesignTokens().LinkColor) {
+		t.Fatalf("expected default link color fallback, got %q", got)
+	}
+}

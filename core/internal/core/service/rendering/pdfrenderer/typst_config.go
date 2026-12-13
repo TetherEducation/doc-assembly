@@ -18,6 +18,7 @@ type TypstDesignTokens struct {
 	BlockquoteStrokeColor string // Blockquote left border color
 	HRStrokeColor         string // Horizontal rule color
 	HighlightDefaultColor string // Default highlight/marker color
+	LinkColor             string // Hyperlink text color hex; links are also underlined
 
 	// Table defaults
 	TableStrokeColor       string // Table border color
@@ -48,6 +49,7 @@ func DefaultDesignTokens() TypstDesignTokens {
 		BlockquoteStrokeColor: "luma(200)",
 		HRStrokeColor:         "luma(200)",
 		HighlightDefaultColor: "#ffeb3b",
+		LinkColor:             "#0563C1",
 
 		TableStrokeColor:       "luma(200)",
 		TableHeaderFillDefault: "#f5f5f5",

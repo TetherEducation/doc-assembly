@@ -133,3 +133,37 @@ func TestShouldRequestProviderStatusRefresh(t *testing.T) {
 }
 
 func ptrTime(v time.Time) *time.Time { return &v }
+
+func TestResolvePreviewNodes_ResolvesLinkHrefVariables(t *testing.T) {
+	link := func(href string) portabledoc.Mark {
+		return portabledoc.Mark{Type: portabledoc.MarkTypeLink, Attrs: map[string]any{"href": href, "target": "_blank"}}
+	}
+	bold := portabledoc.Mark{Type: portabledoc.MarkTypeBold}
+	original := "https://admision.mineduc.cl/vitrina-vue/establecimiento/{{rbd}}"
+	nodes := []portabledoc.Node{
+		{
+			Type: portabledoc.NodeTypeParagraph,
+			Content: []portabledoc.Node{
+				{Type: portabledoc.NodeTypeText, Text: ptrString("ficha "), Marks: []portabledoc.Mark{bold, link(original)}},
+				{
+					Type:  portabledoc.NodeTypeInjector,
+					Attrs: map[string]any{"type": portabledoc.InjectorTypeText, "variableId": "rbd"},
+					Marks: []portabledoc.Mark{link(original)},
+				},
+				{Type: portabledoc.NodeTypeText, Text: ptrString(" sitio"), Marks: []portabledoc.Mark{link("{{site}}")}},
+			},
+		},
+	}
+
+	got := resolvePreviewNodes(nodes, map[string]any{"rbd": float64(12345), "site": "javascript:alert(1)"}, nil)
+
+	require.Len(t, got[0].Content, 3)
+	want := "https://admision.mineduc.cl/vitrina-vue/establecimiento/12345"
+	require.Len(t, got[0].Content[0].Marks, 2)
+	assert.Equal(t, bold, got[0].Content[0].Marks[0])
+	assert.Equal(t, want, got[0].Content[0].Marks[1].Attrs["href"])
+	assert.Equal(t, "_blank", got[0].Content[0].Marks[1].Attrs["target"])
+	assert.Equal(t, want, got[0].Content[1].Marks[0].Attrs["href"])
+	assert.Empty(t, got[0].Content[2].Marks, "unsafe resolved link is dropped")
+	assert.Equal(t, original, nodes[0].Content[0].Marks[1].Attrs["href"], "input marks are not mutated")
+}
