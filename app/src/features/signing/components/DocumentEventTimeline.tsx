@@ -31,7 +31,7 @@ const EVENT_CONFIG: Record<
   },
   RECIPIENT_SENT: {
     icon: Send,
-    label: 'Sent to recipient',
+    label: 'Provider marked as sent',
     colorClass: 'text-yellow-500',
   },
   RECIPIENT_DELIVERED: {
@@ -171,7 +171,9 @@ export function DocumentEventTimeline({
             {/* Content */}
             <div className="flex-1 pt-0.5">
               <p className="text-sm text-foreground">
-                {config.label}
+                {event.eventType === 'RECIPIENT_SENT'
+                  ? t('signing.detail.providerMarkedSent', config.label)
+                  : config.label}
                 {recipient && (
                   <span className="font-medium">
                     {' '}
@@ -189,6 +191,10 @@ export function DocumentEventTimeline({
                   {event.eventType === 'RECIPIENT_SENT' &&
                     event.metadata?.timeSource === 'engine' && (
                       <>{t('signing.detail.firstObserved', 'First observed')} </>
+                    )}
+                  {event.eventType === 'RECIPIENT_SENT' &&
+                    event.metadata?.timeSource === 'bounded' && (
+                      <>{t('signing.detail.noLaterThan', 'No later than')} </>
                     )}
                   {formatTimestamp(event.createdAt)}
                 </span>

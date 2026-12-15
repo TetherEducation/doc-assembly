@@ -83,6 +83,20 @@ func TestParseWebhookUnreadableTimeFallsBackToFirstSigner(t *testing.T) {
 	}
 }
 
+// Minimal synthetic version of the published DOCUMENT_SENT example. Neither
+// the document update time nor the envelope timestamp is a recipient sentAt.
+// https://github.com/documenso/documenso/blob/995552ad0c9a1864037315faaa77c1f60dcdbdc7/apps/docs/content/docs/developers/webhooks/events.mdx#L201-L284
+func TestDocumentSentWithoutRecipientTime(t *testing.T) {
+	event := parseWebhook(t, `{"event":"DOCUMENT_SENT","createdAt":"2026-01-02T09:00:00Z",
+		"payload":{"id":12,"updatedAt":"2026-01-02T08:59:59Z",
+		"documentMeta":{"distributionMethod":"EMAIL"},
+		"recipients":[{"id":34,"role":"SIGNER","signedAt":null,
+			"readStatus":"NOT_OPENED","signingStatus":"NOT_SIGNED","sendStatus":"SENT"}]}}`)
+	if len(event.Recipients) != 1 || event.Recipients[0].Send == nil || event.Recipients[0].Send.SentAt != nil {
+		t.Fatalf("expected a send acknowledgement without a recipient timestamp")
+	}
+}
+
 func TestPerRecipientSendRequiresProviderConfirmation(t *testing.T) {
 	event := parseWebhook(t, `{"event":"DOCUMENT_SENT","payload":{"id":7,"recipients":[
         {"id":11,"sendStatus":"SENT","sentAt":"2026-10-30T12:06:58-05:00","signingStatus":"SIGNED","signedAt":"2026-10-30T17:13:42Z"},

@@ -68,7 +68,7 @@ describe('DocumentEventTimeline', () => {
     expect(screen.getByText(/Signer Two \(s2@example\.com\)/)).toBeDefined()
   })
 
-  it('distinguishes first observed sends from provider timestamps', () => {
+  it('distinguishes observations, upper bounds and provider times', () => {
     mockEvents = [
       event({
         eventType: 'RECIPIENT_SENT',
@@ -78,9 +78,14 @@ describe('DocumentEventTimeline', () => {
         eventType: 'RECIPIENT_SENT',
         metadata: { recipientName: 'Second signer', timeSource: 'provider' },
       }),
+      event({
+        eventType: 'RECIPIENT_SENT',
+        metadata: { recipientName: 'Third signer', timeSource: 'bounded' },
+      }),
     ]
     render(<DocumentEventTimeline documentId="doc-1" />)
-    expect(screen.getAllByText('Sent to recipient')).toHaveLength(2)
+    expect(screen.getAllByText('Provider marked as sent')).toHaveLength(3)
+    expect(screen.getAllByText(/No later than/)).toHaveLength(1)
     expect(screen.getAllByText(/First observed/)).toHaveLength(1)
     expect(screen.getByText(/First signer/)).toBeDefined()
     expect(screen.getByText(/Second signer/)).toBeDefined()

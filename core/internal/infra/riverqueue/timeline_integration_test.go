@@ -227,6 +227,71 @@ func runTwoSignerTimelineFlow(t *testing.T, timeline bool) []timelineRow {
 	return rows
 }
 
+func TestDocumentEventRepo_LateSendObservation(t *testing.T) {
+	ctx := context.Background()
+	fx := newAttemptFixture(t, ctx)
+	repo := documenteventrepo.New(fx.pool)
+	attempt, err := fx.documentCreationUOW(t, ctx).CreateAttemptAndEnqueueRender(ctx, fx.documentID, fx.recipients(), fx.signerOrders())
+	require.NoError(t, err)
+	rec := &entity.SigningAttemptRecipient{AttemptID: attempt.ID, Email: "signer@example.com"}
+	observed := time.Now().UTC().Truncate(time.Microsecond)
+	signed := observed.Add(-time.Hour)
+	viewed := signed.Add(-time.Minute)
+	record := func(event *entity.DocumentEvent) {
+		t.Helper()
+		require.NoError(t, repo.CreateOnce(ctx, event))
+	}
+	read := func(offset int, kind, source string, at time.Time) {
+		t.Helper()
+		rows, err := repo.FindByDocumentID(ctx, fx.documentID, 1, offset)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, kind, rows[0].EventType)
+		require.True(t, at.Equal(rows[0].CreatedAt), "want %s, got %s", at, rows[0].CreatedAt)
+		var meta entity.TimelineMetadata
+		require.NoError(t, json.Unmarshal(rows[0].Metadata, &meta))
+		require.Equal(t, source, meta.TimeSource)
+	}
+
+	// An old attempt must not add a send to the active timeline.
+	stale := *rec
+	stale.AttemptID = "11111111-1111-1111-1111-111111111111"
+	ack := entity.RecipientSend{}
+	record(ack.TimelineEvent(fx.documentID, &stale, entity.ActorWebhook, observed))
+	require.Empty(t, fx.timelineRows(t, ctx))
+
+	// The signature was already recorded when the send was first observed.
+	record(entity.NewRecipientTimelineEvent(fx.documentID, rec, entity.EventRecipientSigned,
+		entity.ActorWebhook, "", signed, entity.TimelineTimeProvider))
+	record(ack.TimelineEvent(fx.documentID, rec, entity.ActorWebhook, observed))
+	read(0, entity.EventRecipientSigned, entity.TimelineTimeProvider, signed)
+	read(1, entity.EventRecipientSent, "bounded", signed)
+	raw := fx.timelineRows(t, ctx)
+	require.Len(t, raw, 2)
+	require.True(t, raw[1].CreatedAt.Equal(observed), "preserve the actual observation")
+
+	// A view learned later tightens the bound, even across page boundaries.
+	record(entity.NewRecipientTimelineEvent(fx.documentID, rec, entity.EventRecipientDelivered,
+		entity.ActorSystem, "", viewed, entity.TimelineTimeEngine))
+	read(1, entity.EventRecipientDelivered, entity.TimelineTimeEngine, viewed)
+	read(2, entity.EventRecipientSent, "bounded", viewed)
+
+	// Another unlinked signer at the same instant has an independent timeline.
+	other := *rec
+	other.Email = "other@example.com"
+	record(ack.TimelineEvent(fx.documentID, &other, entity.ActorSystem, observed))
+	record(entity.NewRecipientTimelineEvent(fx.documentID, &other, entity.EventRecipientDelivered,
+		entity.ActorSystem, "", observed, entity.TimelineTimeEngine))
+	read(0, entity.EventRecipientDelivered, entity.TimelineTimeEngine, observed)
+	read(1, entity.EventRecipientSent, entity.TimelineTimeEngine, observed)
+
+	sent := viewed.Add(-time.Minute)
+	ack.SentAt = &sent
+	record(ack.TimelineEvent(fx.documentID, rec, entity.ActorSystem, observed))
+	read(4, entity.EventRecipientSent, entity.TimelineTimeProvider, sent)
+	require.Len(t, fx.timelineRows(t, ctx), 5)
+}
+
 // TestDocumentEventRepo_CreateOnceDedupes checks CreateOnce writes an event
 // once, keeps signers and attempts apart, lets a provider time replace an
 // engine-guessed signing time (never the reverse), and holds under concurrency.
