@@ -33,6 +33,34 @@ export async function getWorkspaces(
 }
 
 /**
+ * Get the workspaces the current user can enter in a tenant, without needing a
+ * tenant role (GET /me/workspaces). Used by the tenant picker for people who
+ * belong only to a workspace. Only available when the engine setting
+ * membership.workspace_member_tenants is on.
+ */
+export async function getMyWorkspaces(
+  tenantId: string,
+  page = 1,
+  perPage = 20,
+  query?: string,
+  status?: string
+): Promise<PaginatedResponse<WorkspaceWithRole>> {
+  const response = await apiClient.get<PaginatedResponse<WorkspaceWithRole>>(
+    '/me/workspaces',
+    {
+      params: {
+        tenantId,
+        page,
+        perPage,
+        ...(query && { q: query }),
+        ...(status && { status }),
+      },
+    }
+  )
+  return response.data
+}
+
+/**
  * Create new workspace
  */
 export async function createWorkspace(

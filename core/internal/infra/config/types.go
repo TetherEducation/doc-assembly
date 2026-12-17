@@ -27,6 +27,7 @@ type Config struct {
 	Automation         AutomationConfig         `mapstructure:"automation"`
 	Worker             WorkerConfig             `mapstructure:"worker"`
 	InjectableSources  InjectableSourcesConfig  `mapstructure:"injectable_sources"`
+	Membership         MembershipConfig         `mapstructure:"membership"`
 
 	// DummyAuthUserID is the internal DB user ID for dummy auth mode.
 	// Set at runtime after seeding the dummy user (not loaded from YAML).
@@ -181,6 +182,19 @@ func (c InternalAPIConfig) NormalizedAPIKeyAuthMode() string {
 		return InternalAPIKeyAuthModeMemory
 	}
 	return mode
+}
+
+// MembershipConfig holds opt-in behaviour for organization (tenant) and
+// workspace membership.
+type MembershipConfig struct {
+	// WorkspaceMemberTenants lets a person who belongs only to a workspace
+	// (an active workspace membership, no organization-level role) reach it
+	// from the organization picker: GET /me/tenants also lists the
+	// organizations where they have such a membership (with an empty role),
+	// and GET /me/workspaces?tenantId= lists the workspaces they can enter.
+	// Off by default: /me/tenants lists only organizations where the person
+	// has an organization-level role, and /me/workspaces does not exist.
+	WorkspaceMemberTenants bool `mapstructure:"workspace_member_tenants"`
 }
 
 // SigningConfig holds signing provider configuration.

@@ -5,7 +5,7 @@ import { ThemeToggle } from '@/components/common/ThemeToggle'
 import { Paginator } from '@/components/ui/paginator'
 import { recordAccess } from '@/features/auth'
 import { useMyTenants } from '@/features/tenants'
-import { useWorkspaces } from '@/features/workspaces'
+import { useSelectableWorkspaces } from '@/features/workspaces'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useAppContextStore, type TenantWithRole, type WorkspaceWithRole } from '@/stores/app-context-store'
@@ -109,13 +109,18 @@ function SelectTenantPage() {
   const { data: tenantsData, isLoading: isLoadingTenants } = useMyTenants(tenantPage, ITEMS_PER_PAGE, effectiveQuery)
 
   // Fetch workspaces for selected tenant (only when a tenant is selected) with optional search
-  const { data: workspacesData, isLoading: isLoadingWorkspaces } = useWorkspaces(
-    selectedTenant?.id ?? null,
+  // (workspace-only members, listed with an empty tenant role, go through /me/workspaces)
+  const {
+    data: workspacesData,
+    isLoading: isLoadingWorkspaces,
+    isError: workspaceLoadFailed,
+    refetch: reloadWorkspaces,
+  } = useSelectableWorkspaces(
+    selectedTenant,
     workspacePage,
     ITEMS_PER_PAGE,
     selectedTenant ? effectiveQuery : undefined,
-    'ACTIVE',
-    true
+    'ACTIVE'
   )
 
   // Pagination metadata
@@ -175,7 +180,7 @@ function SelectTenantPage() {
 
   // Combined loading conditions
   const showTenantLoading = !minLoadingComplete || isLoadingTenants || !tenantsData?.data
-  const showWorkspaceLoading = !minLoadingComplete || isLoadingWorkspaces || (selectedTenant && !workspacesData?.data)
+  const showWorkspaceLoading = !minLoadingComplete || isLoadingWorkspaces
 
   const displayTenants: TenantWithRole[] = tenantsData?.data ?? []
   const displayWorkspaces: WorkspaceWithRole[] = workspacesData?.data ?? []
@@ -357,6 +362,17 @@ function SelectTenantPage() {
                   >
                     <span>Loading workspaces<LoadingDots /></span>
                   </motion.div>
+                ) : workspaceLoadFailed ? (
+                  <div key="workspace-error" className="py-8 text-center">
+                    <p role="alert" className="text-muted-foreground">{t('selectTenant.workspaceLoadError')}</p>
+                    <button
+                      type="button"
+                      onClick={() => void reloadWorkspaces()}
+                      className="mt-4 bg-foreground px-4 py-2 text-background"
+                    >
+                      {t('common.retry', 'Retry')}
+                    </button>
+                  </div>
                 ) : displayWorkspaces.length === 0 ? (
                   <motion.div
                     key="empty-workspaces"

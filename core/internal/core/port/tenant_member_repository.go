@@ -52,4 +52,9 @@ type TenantMemberRepository interface {
 	// FindTenantsWithRoleByUserPaginated lists tenants a user belongs to with pagination and optional search.
 	// When filters.Query is provided, orders by similarity. Otherwise, orders by access history.
 	FindTenantsWithRoleByUserPaginated(ctx context.Context, userID string, filters TenantMemberFilters) ([]*entity.TenantWithRole, int64, error)
+
+	// FindTenantsIncludingWorkspaceMembersPaginated is FindTenantsWithRoleByUserPaginated plus the tenants
+	// where the user has no active tenant membership but an active membership in an active, non-sandbox
+	// workspace (returned with an empty Role).
+	FindTenantsIncludingWorkspaceMembersPaginated(ctx context.Context, userID string, filters TenantMemberFilters) ([]*entity.TenantWithRole, int64, error)
 }

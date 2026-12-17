@@ -102,6 +102,7 @@
     "subtitle": "Organización.",
     "description": "Elige un ambiente de tenant para acceder a tus plantillas de documentos y herramientas de ensamblaje.",
     "back": "Volver al login",
+    "workspaceLoadError": "No se pudieron cargar los espacios de trabajo. Inténtalo de nuevo o vuelve a las organizaciones.",
     "filter": "Filtrar por organización...",
     "minChars": "Escribe al menos 3 caracteres para buscar"
   },

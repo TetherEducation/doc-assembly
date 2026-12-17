@@ -173,6 +173,13 @@ public_access:
   rate_limit_window_min: 60     # DOC_ENGINE_PUBLIC_ACCESS_RATE_LIMIT_WINDOW_MIN - Rate limit window in minutes
   token_ttl_hours: 48           # DOC_ENGINE_PUBLIC_ACCESS_TOKEN_TTL_HOURS - Access token TTL in hours
 
+# Organization (tenant) and workspace membership (opt-in behaviour)
+membership:
+  # Let people who belong only to a workspace (no organization role) find it in
+  # the organization picker: /me/tenants also lists those organizations and
+  # GET /me/workspaces?tenantId= lists their workspaces. Off by default.
+  workspace_member_tenants: false # DOC_ENGINE_MEMBERSHIP_WORKSPACE_MEMBER_TENANTS
+
 # River job queue worker configuration
 worker:
   enabled: false              # DOC_ENGINE_WORKER_ENABLED - Enable River job queue workers

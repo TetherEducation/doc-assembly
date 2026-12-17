@@ -145,6 +145,10 @@ func (f *fakeTenantMemberRepo) FindTenantsWithRoleByUserPaginated(context.Contex
 	return nil, 0, nil
 }
 
+func (f *fakeTenantMemberRepo) FindTenantsIncludingWorkspaceMembersPaginated(context.Context, string, port.TenantMemberFilters) ([]*entity.TenantWithRole, int64, error) {
+	return nil, 0, nil
+}
+
 type fakeTenantRepo struct {
 	findByIDFn func(ctx context.Context, id string) (*entity.Tenant, error)
 }
