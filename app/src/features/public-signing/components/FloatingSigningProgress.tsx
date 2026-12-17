@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next'
 import {
   Check,
   ChevronDown,
+  ChevronUp,
   GripVertical,
   Lock,
   MapPin,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useCompactViewport } from '../compact-viewport'
 
 export interface SigningProgressTask {
   id: string
@@ -49,7 +51,9 @@ export function FloatingSigningProgress({
   loading = false,
 }: FloatingSigningProgressProps) {
   const { t } = useTranslation()
-  const [expanded, setExpanded] = useState(true)
+  const docked = useCompactViewport()
+  // Small screens start collapsed: the open panel would cover the document.
+  const [expanded, setExpanded] = useState(() => !docked)
   const [position, setPosition] = useState<Position>(DEFAULT_POSITION)
   const [progressMotion, setProgressMotion] = useState<ProgressMotion>(null)
   const [compactActionTooltipVisible, setCompactActionTooltipVisible] = useState(false)
@@ -174,6 +178,118 @@ export function FloatingSigningProgress({
       }
     }
   }, [completedCount])
+
+  if (docked) {
+    const nextPendingTask = interactiveTasks.find((task) => !task.completed)
+    // On a small screen the sheet would cover the field: close it, then go there.
+    const goToTask = (task: SigningProgressTask) => {
+      setExpanded(false)
+      onTaskSelect(task)
+    }
+
+    return (
+      <>
+        {/* Room under the document so its end can scroll above the docked bar. */}
+        <div aria-hidden="true" className="h-56" />
+        <section
+          data-testid="floating-signing-progress"
+          data-layout="docked"
+          aria-label={t('publicSigning.guidance.ariaLabel')}
+          className="fixed inset-x-0 bottom-0 z-[60] text-slate-100"
+        >
+          <div
+            className={cn(
+              'mx-auto max-w-xl rounded-t-[20px] border border-b-0 border-slate-500/30 px-4 pt-3',
+              'bg-[#172232] shadow-[0_-12px_40px_rgba(0,0,0,0.35)]',
+              'pb-[calc(0.75rem+env(safe-area-inset-bottom))]',
+            )}
+          >
+            <div className="flex items-center gap-3">
+              <ProgressRing
+                key={`docked-progress-${completedCount}`}
+                ringStyle={ringStyle}
+                completed={completedCount}
+                total={totalCount}
+                size="small"
+                ariaHidden
+                motion={progressMotion}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-tight text-white">
+                  {summary}
+                </p>
+                {nextPendingTask ? (
+                  <p className="mt-0.5 truncate text-xs text-slate-300">
+                    {nextPendingTask.label}
+                  </p>
+                ) : null}
+              </div>
+              {interactiveTasks.length > 0 ? (
+                <button
+                  type="button"
+                  aria-label={t(
+                    expanded
+                      ? 'publicSigning.guidance.collapse'
+                      : 'publicSigning.guidance.expand',
+                  )}
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded((value) => !value)}
+                  className="rounded-full p-2 text-slate-100 transition-colors hover:bg-white/5 focus:outline-none focus:ring-2 focus:ring-emerald-300/60"
+                >
+                  {expanded ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
+                </button>
+              ) : null}
+            </div>
+
+            {expanded ? (
+              <div className="mt-3 max-h-[40vh] space-y-1.5 overflow-y-auto">
+                {interactiveTasks.map((task) => (
+                  <TaskRow key={task.id} task={task} onTaskClick={goToTask} />
+                ))}
+              </div>
+            ) : null}
+
+            <div className="mt-3 space-y-2">
+              {nextPendingTask ? (
+                <button
+                  type="button"
+                  onClick={() => goToTask(nextPendingTask)}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-amber-200 px-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-100"
+                >
+                  <MapPin size={15} aria-hidden="true" />
+                  {t('publicSigning.guidance.goToPending')}
+                </button>
+              ) : (
+                <>
+                  {agreementTask ? (
+                    <TaskRow
+                      task={agreementTask}
+                      onTaskClick={handleTaskClick}
+                      onAgreementChange={onAgreementChange}
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={handleAction}
+                    disabled={!allComplete || loading}
+                    className={cn(
+                      'flex h-12 w-full items-center justify-center gap-2 rounded-md text-sm font-semibold transition-colors',
+                      allComplete && !loading
+                        ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                        : 'cursor-not-allowed bg-slate-200/12 text-slate-300/55',
+                    )}
+                  >
+                    <Lock size={15} />
+                    {loading ? t('publicSigning.submitting') : expandedActionLabel}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+      </>
+    )
+  }
 
   return (
     <section
@@ -458,7 +574,7 @@ function ProgressRing({
   ringStyle: React.CSSProperties
   completed: number
   total: number
-  size?: 'default' | 'compact'
+  size?: 'default' | 'compact' | 'small'
   title?: string
   ariaHidden?: boolean
   motion?: ProgressMotion
@@ -469,7 +585,11 @@ function ProgressRing({
       data-motion={motion ?? undefined}
       className={cn(
         'grid shrink-0 place-items-center rounded-full p-[4px] will-change-transform',
-        size === 'compact' ? 'h-14 w-14' : 'h-[72px] w-[72px]',
+        size === 'small'
+          ? 'h-11 w-11'
+          : size === 'compact'
+            ? 'h-14 w-14'
+            : 'h-[72px] w-[72px]',
         motion === 'grow' && 'motion-safe:animate-[progress-ring-grow_420ms_ease-out]',
         motion === 'shrink' && 'motion-safe:animate-[progress-ring-shrink_420ms_ease-out]',
       )}

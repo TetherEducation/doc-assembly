@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 
 // Import worker as Vite asset
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 // Set worker source
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl

@@ -18,6 +18,8 @@ vi.mock('react-i18next', () => ({
         'publicSigning.guidance.completedTitle': `${String(params?.completed)} de ${String(params?.total)} confirmaciones completadas`,
         'publicSigning.guidance.missingDescriptionOne': `Te falta ${String(params?.count)} paso para habilitar la firma`,
         'publicSigning.guidance.missingDescriptionOther': `Te faltan ${String(params?.count)} pasos para habilitar la firma`,
+        'publicSigning.guidance.readyTitle': 'Listo para firmar',
+        'publicSigning.guidance.goToPending': 'Ir a la pregunta pendiente',
       }
       return translations[key] ?? key
     },
@@ -168,5 +170,100 @@ describe('FloatingSigningProgress', () => {
 
     expect(screen.getByText('Completa la confirmación final para habilitar la firma')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Continuar a firma' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  describe('on a small screen', () => {
+    const pendingTasks: SigningProgressTask[] = [
+      { id: 'pei', label: 'Proyecto Educativo Institucional (PEI)', completed: false, kind: 'interactive' },
+      { id: 'agreement', label: 'He leído y revisado el documento', completed: false, kind: 'agreement' },
+    ]
+
+    beforeEach(() => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+          ({
+            matches: true,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+          }) as unknown as MediaQueryList,
+      )
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    const renderDocked = (
+      docked: SigningProgressTask[],
+      handlers: { onAction?: () => void; onTaskSelect?: (task: SigningProgressTask) => void; onAgreementChange?: (checked: boolean) => void } = {},
+    ) =>
+      render(
+        <FloatingSigningProgress
+          tasks={docked}
+          actionLabel="Ir a firmar"
+          expandedActionLabel="Continuar a firma"
+          onAction={handlers.onAction ?? vi.fn()}
+          onTaskSelect={handlers.onTaskSelect ?? vi.fn()}
+          onAgreementChange={handlers.onAgreementChange}
+        />,
+      )
+
+    it('docks to the bottom, starts collapsed and leads to the pending question', async () => {
+      const user = userEvent.setup()
+      const onTaskSelect = vi.fn()
+      renderDocked(pendingTasks, { onTaskSelect })
+
+      const bar = screen.getByTestId('floating-signing-progress')
+      expect(bar.getAttribute('data-layout')).toBe('docked')
+      expect(bar.getAttribute('style')).toBeNull()
+      // Collapsed: the task list is not open over the document.
+      expect(screen.queryByRole('button', { name: 'Proyecto Educativo Institucional (PEI)' })).toBeNull()
+      expect(screen.getByText('Faltan 2 confirmaciones')).toBeTruthy()
+
+      await user.click(screen.getByRole('button', { name: 'Ir a la pregunta pendiente' }))
+      expect(onTaskSelect).toHaveBeenCalledWith(pendingTasks[0])
+    })
+
+    it('closes the open task list before scrolling to a question', async () => {
+      const user = userEvent.setup()
+      const onTaskSelect = vi.fn()
+      renderDocked(pendingTasks, { onTaskSelect })
+
+      await user.click(screen.getByRole('button', { name: 'Expandir guía de firma' }))
+      await user.click(screen.getByRole('button', { name: 'Proyecto Educativo Institucional (PEI)' }))
+
+      expect(onTaskSelect).toHaveBeenCalledWith(pendingTasks[0])
+      expect(screen.queryByRole('button', { name: 'Proyecto Educativo Institucional (PEI)' })).toBeNull()
+    })
+
+    it('offers the final confirmation and signing once the questions are answered', async () => {
+      const user = userEvent.setup()
+      const onAgreementChange = vi.fn()
+      const answered = pendingTasks.map((task) => (task.kind === 'interactive' ? { ...task, completed: true } : task))
+      renderDocked(answered, { onAgreementChange })
+
+      expect(screen.queryByRole('button', { name: 'Ir a la pregunta pendiente' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Continuar a firma' }).hasAttribute('disabled')).toBe(true)
+
+      await user.click(screen.getByRole('checkbox', { name: 'He leído y revisado el documento' }))
+      expect(onAgreementChange).toHaveBeenCalledWith(true)
+    })
+
+    it('signs from the docked bar when everything is complete', async () => {
+      const user = userEvent.setup()
+      const onAction = vi.fn()
+      renderDocked(pendingTasks.map((task) => ({ ...task, completed: true })), { onAction })
+
+      expect(screen.getByText('Listo para firmar')).toBeTruthy()
+      const action = screen.getByRole('button', { name: 'Continuar a firma' })
+      expect(action.hasAttribute('disabled')).toBe(false)
+      await user.click(action)
+      expect(onAction).toHaveBeenCalledTimes(1)
+    })
   })
 })

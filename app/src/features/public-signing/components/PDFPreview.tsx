@@ -1,4 +1,13 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import {
+  Component,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { pdfjs, Document, Page } from 'react-pdf'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
@@ -8,6 +17,7 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   GripVertical,
   PenLine,
 } from 'lucide-react'
@@ -16,8 +26,11 @@ import {
   appendPublicLanguage,
   type PublicSigningLanguage,
 } from '../public-signing-language'
+import { useCompactViewport } from '../compact-viewport'
 
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+// Vite resolves pdfjs-dist (here and inside react-pdf) to pdf.js's legacy build:
+// see the alias in vite.config.ts.
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 interface PDFPreviewProps {
@@ -36,6 +49,36 @@ interface Position {
 
 const DEFAULT_TOOLBAR_POSITION: Position = { x: 58, y: 145 }
 
+/**
+ * How long signing waits on the preview. The preview is a courtesy: the family
+ * already read the document (and the signing step shows it again), so a preview
+ * that fails or never finishes must never hold the signing button. In 2026-12
+ * pdf.js threw before fetching anything on iOS 16-17, Chrome 109-122 and Samsung
+ * Internet 24-27, and those families could not sign at all.
+ */
+export const PREVIEW_GRACE_MS = 8000
+
+/** Catches a pdf.js crash while rendering so the page (and its button) stays up. */
+class PreviewErrorBoundary extends Component<
+  { onError: (error: Error) => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('PDF preview crashed:', error, info.componentStack)
+    this.props.onError(error)
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
 export function PDFPreview({
   token,
   documentTitle,
@@ -45,8 +88,10 @@ export function PDFPreview({
   language,
 }: PDFPreviewProps) {
   const { t } = useTranslation()
+  const docked = useCompactViewport()
   const [loadingPdf, setLoadingPdf] = useState(true)
   const [pdfError, setPdfError] = useState(false)
+  const [graceElapsed, setGraceElapsed] = useState(false)
   const [numPages, setNumPages] = useState<number | null>(null)
   const [pageNumber, setPageNumber] = useState(1)
   const [containerWidth, setContainerWidth] = useState(0)
@@ -67,6 +112,20 @@ export function PDFPreview({
     () => `${basePath}${appendPublicLanguage(`/public/sign/${token}/pdf`, language)}`,
     [basePath, token, language],
   )
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setGraceElapsed(true), PREVIEW_GRACE_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  const handlePreviewError = useCallback((error: unknown) => {
+    console.error('PDF load error:', error)
+    setPdfError(true)
+    setLoadingPdf(false)
+  }, [])
+
+  // Signing waits for the preview only for a moment, and never for a failed one.
+  const proceedBlocked = isLoading || (loadingPdf && !pdfError && !graceElapsed)
 
   // Measure container width for scaling.
   useEffect(() => {
@@ -145,19 +204,6 @@ export function PDFPreview({
     [toolbarPosition],
   )
 
-  if (pdfError) {
-    return (
-      <div className="space-y-8">
-        <div className="flex flex-col items-center gap-4 py-12 rounded-lg border border-border bg-card">
-          <AlertCircle size={48} className="text-destructive" />
-          <p className="text-sm text-muted-foreground">
-            {t('publicSigning.preview.pdfError')}
-          </p>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6">
       {/* Document info */}
@@ -170,7 +216,32 @@ export function PDFPreview({
         </p>
       </div>
 
-      {/* PDF viewer */}
+      {/* PDF viewer, or where to read the document when it cannot be shown */}
+      {pdfError ? (
+        <div
+          data-testid="pdf-preview-fallback"
+          className="flex flex-col items-center gap-4 rounded-lg border border-border bg-card px-6 py-10 text-center"
+        >
+          <AlertCircle size={40} className="text-muted-foreground" />
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-foreground">
+              {t('publicSigning.preview.pdfFallbackTitle')}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {t('publicSigning.preview.pdfFallbackDescription')}
+            </p>
+          </div>
+          <a
+            href={pdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <ExternalLink size={15} aria-hidden="true" />
+            {t('publicSigning.preview.openPdf')}
+          </a>
+        </div>
+      ) : (
       <div
         ref={containerRef}
         className="relative overflow-auto rounded-lg border border-border bg-muted/30 p-4"
@@ -187,46 +258,59 @@ export function PDFPreview({
           </div>
         )}
 
-        <Document
-          file={pdfUrl}
-          onLoadSuccess={onDocumentLoadSuccess}
-          onLoadError={(error) => {
-            console.error('PDF load error:', error)
-            setPdfError(true)
-            setLoadingPdf(false)
-          }}
-          loading={null}
-        >
-          <Page
-            pageNumber={pageNumber}
-            width={containerWidth || undefined}
-            renderTextLayer={true}
-            renderAnnotationLayer={true}
-            className="mx-auto shadow-lg"
-          />
-        </Document>
+        <PreviewErrorBoundary onError={handlePreviewError}>
+          <Document
+            file={pdfUrl}
+            onLoadSuccess={onDocumentLoadSuccess}
+            onLoadError={handlePreviewError}
+            loading={null}
+          >
+            <Page
+              pageNumber={pageNumber}
+              width={containerWidth || undefined}
+              renderTextLayer={true}
+              renderAnnotationLayer={true}
+              className="mx-auto shadow-lg"
+            />
+          </Document>
+        </PreviewErrorBoundary>
       </div>
+      )}
+
+      {/* Room under the document so its end can scroll above the docked toolbar. */}
+      {docked ? <div aria-hidden="true" className="h-20" /> : null}
 
       <div
         data-testid="preview-floating-toolbar"
+        data-layout={docked ? 'docked' : 'floating'}
         aria-label={t('publicSigning.preview.toolbarAriaLabel')}
-        className="fixed z-[60] w-[min(440px,calc(100vw-32px))] text-slate-100"
-        style={{ right: toolbarPosition.x, top: toolbarPosition.y }}
+        className={cn(
+          'fixed z-[60] text-slate-100',
+          docked
+            ? 'inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] mx-auto max-w-xl'
+            : 'w-[min(440px,calc(100vw-32px))]',
+        )}
+        style={
+          docked ? undefined : { right: toolbarPosition.x, top: toolbarPosition.y }
+        }
       >
         <div
-          onPointerDown={startToolbarDrag}
+          onPointerDown={docked ? undefined : startToolbarDrag}
           className={cn(
-            'flex h-[58px] cursor-grab touch-none items-center gap-3 rounded-[18px] border border-slate-500/30 px-3 active:cursor-grabbing',
+            'flex h-[58px] items-center gap-3 rounded-[18px] border border-slate-500/30 px-3',
+            !docked && 'cursor-grab touch-none active:cursor-grabbing',
             'bg-[#172232]/92 shadow-[0_18px_55px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.06)]',
             'backdrop-blur-xl supports-[backdrop-filter]:bg-[#172232]/80',
           )}
         >
-          <span
-            aria-label={t('publicSigning.guidance.dragHandle')}
-            className="grid h-6 w-4 place-items-center text-slate-400 transition-colors hover:text-slate-100"
-          >
-            <GripVertical size={18} />
-          </span>
+          {docked ? null : (
+            <span
+              aria-label={t('publicSigning.guidance.dragHandle')}
+              className="grid h-6 w-4 place-items-center text-slate-400 transition-colors hover:text-slate-100"
+            >
+              <GripVertical size={18} />
+            </span>
+          )}
 
           <div
             className="flex items-center gap-2"
@@ -241,13 +325,15 @@ export function PDFPreview({
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
-            <span className="min-w-20 text-center font-mono text-[11px] uppercase tracking-wider text-slate-300">
+            <span className="min-w-14 text-center font-mono text-[11px] uppercase tracking-wider text-slate-300">
               {numPages
                 ? t('publicSigning.preview.pageOf', {
                     current: pageNumber,
                     total: numPages,
                   })
-                : t('publicSigning.preview.pdfLoading')}
+                : pdfError
+                  ? null
+                  : t('publicSigning.preview.pdfLoading')}
             </span>
             <button
               type="button"
@@ -263,11 +349,11 @@ export function PDFPreview({
           <button
             type="button"
             onClick={onProceed}
-            disabled={isLoading || loadingPdf}
+            disabled={proceedBlocked}
             onPointerDown={(event) => event.stopPropagation()}
             className={cn(
               'ml-auto flex h-9 min-w-[144px] items-center justify-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors',
-              isLoading || loadingPdf
+              proceedBlocked
                 ? 'cursor-not-allowed bg-slate-200/12 text-slate-300/55'
                 : 'bg-emerald-400 text-slate-950 hover:bg-emerald-300',
             )}
