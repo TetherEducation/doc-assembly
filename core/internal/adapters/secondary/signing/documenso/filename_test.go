@@ -6,6 +6,8 @@ import (
 	"mime/multipart"
 	"strings"
 	"testing"
+
+	"github.com/TetherEducation/doc-assembly/core/internal/core/port"
 )
 
 func TestEnvelopeFileName(t *testing.T) {
@@ -41,7 +43,7 @@ func uploadedFileName(t *testing.T, cfg *Config, title string) string {
 	if cfg.TitleAsFileName {
 		fileName = envelopeFileName(title)
 	}
-	buf, contentType, err := buildEnvelopeBody(title, fileName, "doc-id:attempt-id", []byte("%PDF-1.7"), false, "")
+	buf, contentType, err := buildEnvelopeBody(title, fileName, "doc-id:attempt-id", []byte("%PDF-1.7"), false, "", port.ProviderEmail{})
 	if err != nil {
 		t.Fatalf("buildEnvelopeBody() error = %v", err)
 	}
