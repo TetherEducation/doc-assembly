@@ -27,7 +27,7 @@ vi.mock('react-pdf', () => ({
   ),
 }))
 
-vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/pdf.worker.min.mjs' }))
+vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: '/pdf.worker.min.mjs' }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

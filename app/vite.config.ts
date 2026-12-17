@@ -29,9 +29,18 @@ export default defineConfig(() => {
       },
     ],
     resolve: {
-      alias: {
-        '@': path.resolve(__dirname, './src'),
-      },
+      alias: [
+        { find: '@', replacement: path.resolve(__dirname, './src') },
+        // pdf.js's modern build calls URL.parse, Uint8Array.toHex and other recent
+        // APIs without a fallback, so it throws before fetching anything on
+        // Chrome < 126, Safari < 18 and Samsung Internet < 28: families with those
+        // phones could not get past the document preview (2026-12). The legacy
+        // build of the same version ships the polyfills. This sends the library
+        // (also imported by react-pdf) there; every worker import names
+        // pdfjs-dist/legacy/build/pdf.worker.min.mjs, because the library and
+        // its worker must come from the same build.
+        { find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },
+      ],
     },
     optimizeDeps: {
       include: [

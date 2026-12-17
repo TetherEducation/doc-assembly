@@ -50,6 +50,7 @@ import { PDFPreview } from './PDFPreview'
 import { PublicDocumentHeader } from './PublicDocumentHeader'
 import { PublicDocumentAccessPage } from './PublicDocumentAccessPage'
 import { FloatingSigningProgress, type SigningProgressTask } from './FloatingSigningProgress'
+import { useCompactViewport } from '../compact-viewport'
 import type {
   PublicSigningResponse,
   FieldResponses,
@@ -149,6 +150,7 @@ function PublicSigningPageContent({ token, language, embedded }: PublicSigningPa
   const [responses, setResponses] = useState<FieldResponses>({})
   const [agreed, setAgreed] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const compactViewport = useCompactViewport()
   const [validationErrors, setValidationErrors] = useState<Set<string>>(
     new Set(),
   )
@@ -498,12 +500,23 @@ function PublicSigningPageContent({ token, language, embedded }: PublicSigningPa
     )
     const handleTaskSelect = (task: SigningProgressTask) => {
       const field = document.getElementById(`public-field-${task.id}`)
-      field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      if (!field) return
+      if (!compactViewport) {
+        field.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        return
+      }
+      // Small screens: the guidance is docked at the bottom, so bring the
+      // question's first line just under the page header, not to the middle
+      // (a long radio question would end under the docked bar).
+      const header = document.querySelector<HTMLElement>('[data-public-signing-header]')
+      const headerHeight = header?.getBoundingClientRect().height ?? 0
+      const top = field.getBoundingClientRect().top + window.scrollY - headerHeight - 12
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
     }
 
     return (
       <PageShell documentTitle={displayDocumentTitle}>
-        <div className="mx-auto max-w-4xl px-6 pt-8 pb-32">
+        <div className="mx-auto max-w-4xl px-3 pt-6 pb-32 sm:px-6 sm:pt-8">
           <div className="mb-8 space-y-2">
             <h1 className="text-2xl font-semibold text-foreground">
               {displayDocumentTitle}
@@ -517,7 +530,7 @@ function PublicSigningPageContent({ token, language, embedded }: PublicSigningPa
 
           {/* Document content (TipTap read-only editor) */}
           <div className="mb-8 rounded-lg border border-border bg-card shadow-sm">
-            <div className="p-8">
+            <div className="p-4 sm:p-8">
               {data.form.header && (
                 <PublicDocumentHeader header={data.form.header} />
               )}
@@ -597,7 +610,10 @@ function PageShell({
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <header
+        data-public-signing-header
+        className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60"
+      >
         <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-7 w-7 items-center justify-center border-2 border-foreground text-foreground">

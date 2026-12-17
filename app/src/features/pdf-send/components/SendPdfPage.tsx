@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, FileUp, Loader2, Send } from 'lucide-react'
 import { Document, pdfjs } from 'react-pdf'
 
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 import { useToast } from '@/components/ui/use-toast'
 import { usePermission } from '@/features/auth/hooks/usePermission'
