@@ -61,6 +61,25 @@ func TimelineEventForRecipientStatus(oldStatus, newStatus RecipientStatus) strin
 	return ""
 }
 
+// RecipientSend is independent of recipient status. A provider may report
+// the send and signature together, or return only a send acknowledgement.
+type RecipientSend struct {
+	SentAt *time.Time
+}
+
+// TimelineEvent records the first observation when the provider omits its
+// timestamp. A subsequent provider timestamp can refine that same event.
+func (s RecipientSend) TimelineEvent(documentID string, rec *SigningAttemptRecipient, actor string, observed time.Time) *DocumentEvent {
+	at, source := observed, TimelineTimeEngine
+	if s.SentAt != nil && !s.SentAt.IsZero() {
+		at, source = *s.SentAt, TimelineTimeProvider
+	}
+	event := NewRecipientTimelineEvent(documentID, rec, EventRecipientSent, actor, "", at, source)
+	// A historical notification must never imply a change in signer status.
+	event.OldStatus, event.NewStatus = "", ""
+	return event
+}
+
 // NewAttemptTimelineEvent builds a document-level timeline event for attempt.
 func NewAttemptTimelineEvent(attempt *SigningAttempt, eventType, actorType string, oldStatus, newStatus SigningAttemptStatus, at time.Time) *DocumentEvent {
 	event := NewDocumentEvent(attempt.DocumentID, eventType, actorType, "")

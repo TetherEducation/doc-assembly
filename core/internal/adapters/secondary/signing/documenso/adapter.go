@@ -1180,6 +1180,20 @@ func newDocumensoProviderError(class entity.ProviderErrorClass, phase entity.Pro
 	}
 }
 
+// A document being distributed or a recipient opening it is not evidence
+// that this individual recipient was sent a signing request.
+func recipientSend(status, rawTime string) *entity.RecipientSend {
+	if status != "SENT" {
+		return nil
+	}
+	send := &entity.RecipientSend{}
+	if t, err := time.Parse(time.RFC3339, rawTime); err == nil && !t.IsZero() {
+		utc := t.UTC()
+		send.SentAt = &utc
+	}
+	return send
+}
+
 // processRecipients converts recipient responses to status results and determines signing states.
 func processRecipients(recipients []recipientResponse) ([]port.RecipientStatusResult, bool, bool) {
 	results := make([]port.RecipientStatusResult, len(recipients))
@@ -1200,6 +1214,7 @@ func processRecipients(recipients []recipientResponse) ([]port.RecipientStatusRe
 		}
 
 		results[i] = port.RecipientStatusResult{
+			Send:                recipientSend(r.SendStatus, r.SentAt),
 			ProviderRecipientID: strconv.Itoa(r.ID),
 			Status:              recipientStatus,
 			SignedAt:            signedAt,
@@ -1333,6 +1348,7 @@ func (a *Adapter) ParseWebhook(ctx context.Context, req *port.ParseWebhookReques
 	var latest *time.Time
 	for _, r := range document.Recipients {
 		state := port.WebhookRecipientState{
+			Send:                recipientSend(r.SendStatus, r.SentAt),
 			ProviderRecipientID: strconv.Itoa(r.ID),
 			Signed:              r.SigningStatus == "SIGNED",
 		}
@@ -1397,6 +1413,8 @@ type recipientsRequest struct {
 }
 
 type recipientResponse struct {
+	SendStatus string          `json:"sendStatus"`
+	SentAt     string          `json:"sentAt"`
 	ID         int             `json:"id"`
 	Email      string          `json:"email"`
 	Name       string          `json:"name"`
@@ -1478,6 +1496,8 @@ type webhookDocument struct {
 }
 
 type webhookRecipient struct {
+	SendStatus    string  `json:"sendStatus"`
+	SentAt        string  `json:"sentAt"`
 	ID            int     `json:"id"`
 	Name          string  `json:"name"`
 	Email         string  `json:"email"`

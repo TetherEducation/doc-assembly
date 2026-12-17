@@ -676,9 +676,20 @@ func (s *DocumentService) HandleWebhookEvent(ctx context.Context, event *port.We
 	)
 
 	providerSignedAt := webhookSignedTimes(event)
-	if len(providerSignedAt) > 0 {
-		if err := s.recordProviderSignatures(ctx, attempt, providerSignedAt); err != nil {
-			slog.WarnContext(ctx, "failed to record signers' signing times from webhook", slog.String("error", err.Error()))
+	var sends map[string]*entity.RecipientSend
+	if s.eventEmitter.TimelineEnabled() {
+		for _, r := range event.Recipients {
+			if r.Send != nil && r.ProviderRecipientID != "" {
+				if sends == nil {
+					sends = make(map[string]*entity.RecipientSend)
+				}
+				sends[r.ProviderRecipientID] = r.Send
+			}
+		}
+	}
+	if len(providerSignedAt) > 0 || len(sends) > 0 {
+		if err := s.recordProviderEvents(ctx, attempt, providerSignedAt, sends); err != nil {
+			slog.WarnContext(ctx, "failed to record recipient events from webhook", slog.String("error", err.Error()))
 		}
 	}
 	if event.ProviderRecipientID != "" && event.RecipientStatus != nil {
@@ -740,12 +751,12 @@ func webhookSignedTimes(event *port.WebhookEvent) map[string]time.Time {
 	return times
 }
 
-// recordProviderSignatures marks every recipient the provider reports as
+// recordProviderEvents records confirmed sends and marks recipients reported as
 // signed, on the attempt and on the document recipient the panel shows, at
 // the provider's time for that signer. Each signer's time is recorded as soon
 // as a webhook reports it, not only at completion, and a later signer's
 // webhook can't stamp an earlier signer with its own time.
-func (s *DocumentService) recordProviderSignatures(ctx context.Context, attempt *entity.SigningAttempt, signedAt map[string]time.Time) error {
+func (s *DocumentService) recordProviderEvents(ctx context.Context, attempt *entity.SigningAttempt, signedAt map[string]time.Time, sends map[string]*entity.RecipientSend) error {
 	recipients, err := s.attemptRepo.FindRecipientsByAttemptID(ctx, attempt.ID)
 	if err != nil {
 		return err
@@ -753,6 +764,9 @@ func (s *DocumentService) recordProviderSignatures(ctx context.Context, attempt 
 	for _, recipient := range recipients {
 		if recipient.ProviderRecipientID == nil {
 			continue
+		}
+		if send := sends[*recipient.ProviderRecipientID]; send != nil {
+			s.eventEmitter.EmitTimelineEvent(ctx, send.TimelineEvent(attempt.DocumentID, recipient, entity.ActorWebhook, time.Now().UTC()))
 		}
 		at, ok := signedAt[*recipient.ProviderRecipientID]
 		if !ok {

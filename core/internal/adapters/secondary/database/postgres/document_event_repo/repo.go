@@ -64,6 +64,15 @@ func (r *Repository) CreateOnceTx(ctx context.Context, tx pgx.Tx, event *entity.
 	if _, err := tx.Exec(ctx, queryLockDocumentEvents, event.DocumentID); err != nil {
 		return fmt.Errorf("locking document events: %w", err)
 	}
+	if event.EventType == entity.EventRecipientSent {
+		var active bool
+		if err := tx.QueryRow(ctx, queryActiveSendAttempt, event.DocumentID, event.Metadata).Scan(&active); err != nil {
+			return fmt.Errorf("checking active send attempt: %w", err)
+		}
+		if !active {
+			return nil
+		}
+	}
 	args := []any{
 		event.DocumentID,
 		event.EventType,
@@ -79,22 +88,22 @@ func (r *Repository) CreateOnceTx(ctx context.Context, tx pgx.Tx, event *entity.
 	if err != nil {
 		return fmt.Errorf("creating document event once: %w", err)
 	}
-	if tag.RowsAffected() > 0 || !providerSignedTime(event) {
+	if tag.RowsAffected() > 0 || !providerRecipientTime(event) {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, queryUpgradeSignedTime,
+	if _, err := tx.Exec(ctx, queryUpgradeRecipientTime,
 		event.DocumentID, event.EventType, nilIfEmpty(event.RecipientID),
 		event.Metadata, event.CreatedAt, event.ActorType,
 	); err != nil {
-		return fmt.Errorf("updating signed event time: %w", err)
+		return fmt.Errorf("updating recipient event time: %w", err)
 	}
 	return nil
 }
 
-// providerSignedTime reports whether event is a RECIPIENT_SIGNED event timed
+// providerRecipientTime reports whether event is a signature or send timed
 // by the provider, which replaces an engine-guessed time.
-func providerSignedTime(event *entity.DocumentEvent) bool {
-	if event.EventType != entity.EventRecipientSigned || len(event.Metadata) == 0 {
+func providerRecipientTime(event *entity.DocumentEvent) bool {
+	if (event.EventType != entity.EventRecipientSigned && event.EventType != entity.EventRecipientSent) || len(event.Metadata) == 0 {
 		return false
 	}
 	var meta struct {
@@ -106,7 +115,8 @@ func providerSignedTime(event *entity.DocumentEvent) bool {
 	return meta.TimeSource == entity.TimelineTimeProvider
 }
 
-// FindByDocumentID returns events for a document, ordered by created_at DESC.
+// FindByDocumentID returns events newest first, using the bounded display time
+// for late send observations and lifecycle order for simultaneous events.
 func (r *Repository) FindByDocumentID(ctx context.Context, documentID string, limit, offset int) ([]*entity.DocumentEvent, error) {
 	rows, err := r.pool.Query(ctx, queryFindByDocumentID, documentID, limit, offset)
 	if err != nil {
