@@ -74,7 +74,7 @@ func (a *Adapter) setAuthHeader(req *http.Request) {
 
 // SubmitAttemptDocument uploads a PDF document to Documenso and creates a signing envelope.
 func (a *Adapter) SubmitAttemptDocument(ctx context.Context, req *port.SubmitAttemptDocumentRequest) (*port.SubmitAttemptDocumentResult, error) {
-	envelopeID, err := a.createEnvelope(ctx, req.Title, req.CorrelationKey, req.PDF, req.Language)
+	envelopeID, err := a.createEnvelope(ctx, req.Title, req.CorrelationKey, req.PDF, req.Language, req.Email)
 	if err != nil {
 		return nil, err
 	}
@@ -110,10 +110,9 @@ func (a *Adapter) SubmitAttemptDocument(ctx context.Context, req *port.SubmitAtt
 // when false Documenso defaults to PARALLEL. A language Documenso supports goes
 // in meta.language, which sets the language of the envelope's emails and
 // signing certificate; otherwise Documenso uses the team's default language.
-// With neither, no meta key is sent. fileName is the uploaded file's name,
-// which Documenso keeps as the envelope item's title and uses to name the
-// files it sends and stores (see envelopeFileName).
-func buildEnvelopeBody(title, fileName, externalRef string, pdf []byte, sequential bool, language string) (*bytes.Buffer, string, error) {
+// A custom invitation uses meta.subject and meta.message. Without any options, meta is omitted.
+// Documenso uses fileName as the envelope item title and the name of the uploaded PDF.
+func buildEnvelopeBody(title, fileName, externalRef string, pdf []byte, sequential bool, language string, email port.ProviderEmail) (*bytes.Buffer, string, error) {
 	var buf bytes.Buffer
 	writer := multipart.NewWriter(&buf)
 
@@ -139,6 +138,12 @@ func buildEnvelopeBody(title, fileName, externalRef string, pdf []byte, sequenti
 	}
 	if code := documensoLanguage(language); code != "" {
 		meta["language"] = code
+	}
+	if subject := strings.TrimSpace(email.Subject); subject != "" {
+		meta["subject"] = subject
+	}
+	if message := strings.TrimSpace(email.Message); message != "" {
+		meta["message"] = message
 	}
 	if len(meta) > 0 {
 		payload["meta"] = meta
@@ -196,8 +201,9 @@ func envelopeFileName(title string) string {
 }
 
 // createEnvelope creates a new envelope with the PDF document. The document's
-// language is sent only when the DocumentLanguage setting is on.
-func (a *Adapter) createEnvelope(ctx context.Context, title string, externalRef string, pdf []byte, language string) (string, error) {
+// language is sent only when the DocumentLanguage setting is on; the email
+// subject and message only when the caller set them on the document.
+func (a *Adapter) createEnvelope(ctx context.Context, title string, externalRef string, pdf []byte, language string, email port.ProviderEmail) (string, error) {
 	if !a.config.DocumentLanguage {
 		language = ""
 	}
@@ -205,7 +211,7 @@ func (a *Adapter) createEnvelope(ctx context.Context, title string, externalRef 
 	if a.config.TitleAsFileName {
 		fileName = envelopeFileName(title)
 	}
-	buf, contentType, err := buildEnvelopeBody(title, fileName, externalRef, pdf, a.config.SequentialSigningOrder, language)
+	buf, contentType, err := buildEnvelopeBody(title, fileName, externalRef, pdf, a.config.SequentialSigningOrder, language, email)
 	if err != nil {
 		return "", err
 	}
@@ -490,7 +496,7 @@ func (a *Adapter) EnsureProviderDocument(ctx context.Context, req *port.EnsurePr
 		}, nil
 	}
 
-	envelopeID, err := a.createEnvelope(ctx, req.Title, req.CorrelationKey, req.PDF, req.Language)
+	envelopeID, err := a.createEnvelope(ctx, req.Title, req.CorrelationKey, req.PDF, req.Language, req.Email)
 	if err != nil {
 		return nil, err
 	}
