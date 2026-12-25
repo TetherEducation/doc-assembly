@@ -291,15 +291,26 @@ func (r *Repository) FindTenantsWithRoleByUserAndIDs(ctx context.Context, userID
 // FindTenantsWithRoleByUserPaginated lists tenants a user belongs to with pagination and optional search.
 // When filters.Query is provided, orders by similarity. Otherwise, orders by access history.
 func (r *Repository) FindTenantsWithRoleByUserPaginated(ctx context.Context, userID string, filters port.TenantMemberFilters) ([]*entity.TenantWithRole, int64, error) {
+	return r.findTenantsPaginated(ctx, queryCountTenantsWithRoleByUser, queryFindTenantsWithRoleByUserPaginated, userID, filters)
+}
+
+// FindTenantsIncludingWorkspaceMembersPaginated is FindTenantsWithRoleByUserPaginated plus the tenants
+// where the user has no active tenant membership but an active membership in an active, non-sandbox
+// workspace. Those tenants come back with an empty Role.
+func (r *Repository) FindTenantsIncludingWorkspaceMembersPaginated(ctx context.Context, userID string, filters port.TenantMemberFilters) ([]*entity.TenantWithRole, int64, error) {
+	return r.findTenantsPaginated(ctx, queryCountTenantsIncludingWorkspaceMembers, queryFindTenantsIncludingWorkspaceMembersPaginated, userID, filters)
+}
+
+func (r *Repository) findTenantsPaginated(ctx context.Context, countQuery, listQuery, userID string, filters port.TenantMemberFilters) ([]*entity.TenantWithRole, int64, error) {
 	// Get total count with search filter
 	var total int64
-	err := r.pool.QueryRow(ctx, queryCountTenantsWithRoleByUser, userID, filters.Query).Scan(&total)
+	err := r.pool.QueryRow(ctx, countQuery, userID, filters.Query).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("counting user tenants: %w", err)
 	}
 
 	// Get paginated results with unified ordering
-	rows, err := r.pool.Query(ctx, queryFindTenantsWithRoleByUserPaginated, userID, filters.Query, filters.Limit, filters.Offset)
+	rows, err := r.pool.Query(ctx, listQuery, userID, filters.Query, filters.Limit, filters.Offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying user tenants paginated: %w", err)
 	}

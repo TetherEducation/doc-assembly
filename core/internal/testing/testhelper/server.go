@@ -117,6 +117,21 @@ func NewTestServer(t *testing.T, pool *pgxpool.Pool) *TestServer {
 // NewTestServerWithResolver creates a test HTTP server with an optional custom internal template resolver.
 func NewTestServerWithResolver(t *testing.T, pool *pgxpool.Pool, templateResolver port.TemplateResolver) *TestServer {
 	t.Helper()
+	return NewTestServerWithOptions(t, pool, TestServerOptions{TemplateResolver: templateResolver})
+}
+
+// TestServerOptions configures optional behaviour of the test server.
+type TestServerOptions struct {
+	// TemplateResolver is an optional custom internal template resolver.
+	TemplateResolver port.TemplateResolver
+	// WorkspaceMemberTenants mirrors config membership.workspace_member_tenants.
+	WorkspaceMemberTenants bool
+}
+
+// NewTestServerWithOptions creates a test HTTP server with the given options.
+func NewTestServerWithOptions(t *testing.T, pool *pgxpool.Pool, opts TestServerOptions) *TestServer {
+	t.Helper()
+	templateResolver := opts.TemplateResolver
 	gin.SetMode(gin.TestMode)
 
 	// Create repositories - Identity & Tenancy
@@ -143,7 +158,10 @@ func NewTestServerWithResolver(t *testing.T, pool *pgxpool.Pool, templateResolve
 	documentTypeRepo := documenttyperepo.New(pool)
 
 	// Create services - Identity & Tenancy
-	tenantService := organizationsvc.NewTenantService(tenantRepo, workspaceRepo, tenantMemberRepo, systemRoleRepo, userAccessHistoryRepo)
+	tenantService := organizationsvc.NewTenantService(
+		tenantRepo, workspaceRepo, tenantMemberRepo, systemRoleRepo, userAccessHistoryRepo,
+		organizationsvc.WithWorkspaceMemberTenants(opts.WorkspaceMemberTenants),
+	)
 	workspaceService := organizationsvc.NewWorkspaceService(
 		workspaceRepo,
 		tenantRepo,
@@ -315,6 +333,9 @@ func NewTestServerWithResolver(t *testing.T, pool *pgxpool.Pool, templateResolve
 	// Create controllers - Admin, Me, Tenant, Workspace
 	adminController := controller.NewAdminController(tenantService, systemRoleService, systemInjectableService)
 	meController := controller.NewMeController(tenantService, tenantMemberRepo, workspaceMemberRepo, workspaceRepo, userAccessHistoryService)
+	if opts.WorkspaceMemberTenants {
+		meController.EnableWorkspaceMemberTenants(workspaceService)
+	}
 	tenantController := controller.NewTenantController(tenantService, workspaceService, tenantMemberService)
 	workspaceController := controller.NewWorkspaceController(
 		workspaceService,

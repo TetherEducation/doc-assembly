@@ -102,6 +102,7 @@
     "subtitle": "Organization.",
     "description": "Choose a tenant environment to access your document templates and assembly tools.",
     "back": "Back to login",
+    "workspaceLoadError": "We couldn’t load the workspaces. Try again or go back to organizations.",
     "filter": "Filter by organization...",
     "minChars": "Type at least 3 characters to search"
   },
